@@ -17,6 +17,7 @@ public class AktivnostController {
 
     public AktivnostController(AktivnostService service) { this.service = service; }
 
+    @CrossOrigin(origins = "http://localhost:8081")
     @GetMapping
     public List<AktivnostResponse> pronadjiSve() { return service.pronadjiSve(); }
 

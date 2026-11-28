@@ -1,0 +1,118 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+type Kartica = { id: number; brojPara: number; idSadrzaja: number };
+type Par = { brojPara: number; idSadrzaja: number; putanjaSlike: string; alternativniTekst: string | null };
+type Memorija = { idAktivnosti: number; brojKolona: number; vrijemeZaRjesavanje: number | null; parovi: Par[]; kartice: Kartica[] };
+const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+
+export default function MemorijaScreen() {
+  const router = useRouter();
+  const { id, uputstvo } = useLocalSearchParams<{ id: string; uputstvo?: string }>();
+  const [memorija, setMemorija] = useState<Memorija | null>(null);
+  const [ucitavanje, setUcitavanje] = useState(true);
+  const [greska, setGreska] = useState<string | null>(null);
+  const [otvorene, setOtvorene] = useState<number[]>([]);
+  const [pronadjeni, setPronadjeni] = useState<number[]>([]);
+  const [potezi, setPotezi] = useState(0);
+
+  const ucitaj = useCallback(async (signal?: AbortSignal) => {
+    setUcitavanje(true);
+    setGreska(null);
+    try {
+      if (!apiUrl || !/^\d+$/.test(id ?? '')) throw new Error('Nedostaje adresa ili ID aktivnosti.');
+      const odgovor = await fetch(`${apiUrl}/api/aktivnosti/${id}/memorija`, { signal });
+      if (!odgovor.ok) throw new Error('Memorija nije dostupna.');
+      const podaci: Memorija = await odgovor.json();
+      if (!Array.isArray(podaci.kartice) || !Array.isArray(podaci.parovi) || podaci.kartice.length === 0 || podaci.brojKolona < 2 || podaci.brojKolona > 10) throw new Error('Neispravni podaci.');
+      if (!signal?.aborted) {
+        setMemorija(podaci);
+        setOtvorene([]);
+        setPronadjeni([]);
+        setPotezi(0);
+      }
+    } catch {
+      if (!signal?.aborted) setGreska('Ne možemo učitati memoriju. Provjeri vezu sa serverom.');
+    } finally {
+      if (!signal?.aborted) setUcitavanje(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void ucitaj(controller.signal);
+    return () => controller.abort();
+  }, [ucitaj]);
+
+  useEffect(() => {
+    if (otvorene.length !== 2 || !memorija) return;
+    const prva = memorija.kartice.find((k) => k.id === otvorene[0]);
+    const druga = memorija.kartice.find((k) => k.id === otvorene[1]);
+    if (!prva || !druga) return;
+    const istiPar = prva.brojPara === druga.brojPara;
+    const timer = setTimeout(() => {
+      if (istiPar) setPronadjeni((prethodni) => [...prethodni, prva.id, druga.id]);
+      setOtvorene([]);
+    }, istiPar ? 450 : 1000);
+    return () => clearTimeout(timer);
+  }, [otvorene, memorija]);
+
+  const otvoriKarticu = (kartica: Kartica) => {
+    if (otvorene.length >= 2 || otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id)) return;
+    if (otvorene.length === 1) setPotezi((broj) => broj + 1);
+    setOtvorene((prethodne) => [...prethodne, kartica.id]);
+  };
+
+  const zavrseno = memorija !== null && memorija.kartice.length > 0 && pronadjeni.length === memorija.kartice.length;
+
+  return (
+    <View style={styles.page}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
+        <Text style={styles.title}>Memorija</Text>
+      </View>
+      {ucitavanje ? <View style={styles.center}><ActivityIndicator size="large" color="#238a7b" /><Text style={styles.message}>Učitavamo kartice...</Text></View> :
+        greska ? <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Pokušaj ponovo</Text></Pressable></View> :
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={styles.message}>{uputstvo || 'Pronađi parove istih slika.'}</Text>
+          <Text style={styles.note}>Pronađeno parova: {pronadjeni.length / 2} / {memorija?.kartice.length ? memorija.kartice.length / 2 : 0} · Potezi: {potezi}</Text>
+          {zavrseno ? <View style={styles.success}><Text style={styles.message}>Bravo! Pronašla si sve parove!</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Igraj ponovo</Text></Pressable></View> : null}
+          <View style={styles.grid}>
+            {memorija?.kartice.map((kartica, index) => (
+              <View key={kartica.id} style={[styles.cardSpace, { width: `${100 / memorija.brojKolona}%` }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Kartica ${index + 1}, ${otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id) ? 'otvorena' : 'zatvorena'}`} onPress={() => otvoriKarticu(kartica)} style={styles.card}>
+                  {otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id) ? (
+                    <Image
+                      source={{ uri: `${apiUrl}${memorija.parovi.find((par) => par.idSadrzaja === kartica.idSadrzaja)?.putanjaSlike ?? ''}` }}
+                      style={styles.image} resizeMode="contain"
+                      accessibilityLabel={memorija.parovi.find((par) => par.idSadrzaja === kartica.idSadrzaja)?.alternativniTekst || 'Slika voća'}
+                    />
+                  ) : <Text style={styles.question}>?</Text>}
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        </ScrollView>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#B5EADF', paddingTop: 56, paddingHorizontal: 20 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  back: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5B3', alignItems: 'center', justifyContent: 'center' },
+  backText: { fontSize: 36, lineHeight: 40, color: '#317e72' },
+  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#FFDAD0', borderRadius: 24, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#80575A', marginRight: 58 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  content: { alignItems: 'center', paddingVertical: 24, paddingBottom: 48 },
+  message: { fontFamily: 'Baloo2_400Regular', fontSize: 18, textAlign: 'center', color: '#285F56' },
+  note: { fontFamily: 'Baloo2_400Regular', fontSize: 14, textAlign: 'center', color: '#476D65', marginVertical: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', width: '100%', maxWidth: 440, justifyContent: 'center' },
+  cardSpace: { padding: 6 },
+  card: { aspectRatio: 1, borderRadius: 22, backgroundColor: '#FFF3AE', borderWidth: 3, borderColor: '#F7C7B8', justifyContent: 'center', alignItems: 'center' },
+  question: { fontSize: 42, fontFamily: 'Baloo2_700Bold', color: '#D28C48' },
+  image: { width: '82%', height: '82%' },
+  success: { alignItems: 'center', marginBottom: 16 },
+  retry: { marginTop: 18, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: '#FFF3AE' },
+});

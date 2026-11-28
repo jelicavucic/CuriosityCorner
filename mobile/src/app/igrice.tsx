@@ -4,6 +4,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 type Igrica = { id: number; idKategorije: number; naziv: string; opis: string | null; status: string };
 type Nivo = { id: number; idIgrice: number; redniBroj: number; naziv: string; bodoviZaOtkljucavanje: number };
+type Aktivnost = { id: number; idNivoa: number; idTipa: number; redniBroj: number; uputstvo: string };
+type TipAktivnosti = { id: number; oznaka: string };
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
@@ -16,22 +18,30 @@ export default function IgriceScreen() {
   const [ucitavanje, setUcitavanje] = useState(true);
   const [greska, setGreska] = useState<string | null>(null);
   const [odabraniNivo, setOdabraniNivo] = useState<Nivo | null>(null);
+  const [aktivnosti, setAktivnosti] = useState<Aktivnost[]>([]);
+  const [tipovi, setTipovi] = useState<TipAktivnosti[]>([]);
 
   const ucitaj = useCallback(async (signal?: AbortSignal) => {
     setUcitavanje(true);
     setGreska(null);
     try {
       if (!apiUrl) throw new Error('Nedostaje adresa servera.');
-      const [odgovorIgrice, odgovorNivoi] = await Promise.all([
+      const [odgovorIgrice, odgovorNivoi, odgovorAktivnosti, odgovorTipovi] = await Promise.all([
         fetch(`${apiUrl}/api/igrice`, { signal }),
         fetch(`${apiUrl}/api/nivoi`, { signal }),
+        fetch(`${apiUrl}/api/aktivnosti`, { signal }),
+        fetch(`${apiUrl}/api/tipovi-aktivnosti`, { signal }),
       ]);
-      if (!odgovorIgrice.ok || !odgovorNivoi.ok) throw new Error('Server nije vratio podatke.');
-      const [podaciIgrice, podaciNivoi] = await Promise.all([odgovorIgrice.json(), odgovorNivoi.json()]);
-      if (!Array.isArray(podaciIgrice) || !Array.isArray(podaciNivoi)) throw new Error('Neispravan format podataka.');
+      if (![odgovorIgrice, odgovorNivoi, odgovorAktivnosti, odgovorTipovi].every((r) => r.ok)) throw new Error('Server nije vratio podatke.');
+      const [podaciIgrice, podaciNivoi, podaciAktivnosti, podaciTipovi] = await Promise.all([
+        odgovorIgrice.json(), odgovorNivoi.json(), odgovorAktivnosti.json(), odgovorTipovi.json(),
+      ]);
+      if (![podaciIgrice, podaciNivoi, podaciAktivnosti, podaciTipovi].every(Array.isArray)) throw new Error('Neispravan format podataka.');
       if (!signal?.aborted) {
         setIgrice(podaciIgrice);
         setNivoi(podaciNivoi);
+        setAktivnosti(podaciAktivnosti);
+        setTipovi(podaciTipovi);
       }
     } catch {
       if (!signal?.aborted) setGreska(apiUrl ? 'Ne možemo učitati igrice i nivoe. Provjeri vezu sa serverom.' : 'Adresa servera nije podešena.');
@@ -48,6 +58,7 @@ export default function IgriceScreen() {
 
   const vidljiveIgrice = igrice.filter((igra) => igra.idKategorije === Number(kategorijaId) && igra.status === 'AKTIVNA');
   const vidljiviNivoi = nivoi.filter((nivo) => nivo.idIgrice === odabrana?.id).sort((a, b) => a.redniBroj - b.redniBroj);
+  const aktivnostiNivoa = aktivnosti.filter((a) => a.idNivoa === odabraniNivo?.id).sort((a, b) => a.redniBroj - b.redniBroj);
 
   const nazad = () => {
     if (odabraniNivo) setOdabraniNivo(null);
@@ -68,7 +79,22 @@ export default function IgriceScreen() {
       ) : greska ? (
         <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.name}>Pokušaj ponovo</Text></Pressable></View>
       ) : odabraniNivo ? (
-        <View style={styles.center}><Text style={styles.message}>Aktivnosti ovog nivoa povezaćemo u sljedećem koraku.</Text></View>
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={styles.subtitle}>Izaberi aktivnost!</Text>
+          <View style={styles.list}>
+            {aktivnostiNivoa.length === 0 ? <Text style={styles.message}>Ovaj nivo još nema aktivnosti.</Text> : aktivnostiNivoa.map((aktivnost) => {
+              const oznaka = tipovi.find((tip) => tip.id === aktivnost.idTipa)?.oznaka;
+              return (
+                <Pressable key={aktivnost.id} accessibilityRole="button" style={styles.card}
+                  onPress={() => oznaka === 'memorija' && router.push({ pathname: './memorija', params: { id: String(aktivnost.id), uputstvo: aktivnost.uputstvo } })}>
+                  <View style={styles.circle}><Text style={styles.number}>{aktivnost.redniBroj}</Text></View>
+                  <Text style={styles.name}>{oznaka === 'memorija' ? 'Memorija' : 'Aktivnost uskoro'}</Text>
+                  <Text style={styles.description}>{aktivnost.uputstvo}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={styles.subtitle}>{odabrana ? 'Izaberi nivo!' : 'Izaberi igricu!'}</Text>
