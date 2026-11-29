@@ -20,7 +20,7 @@ public class IgricaController {
         this.igricaService = igricaService;
     }
 
-    @CrossOrigin(origins = "http://localhost:8081")
+    @CrossOrigin(origins = {"http://localhost:8081", "${MOBILE_DEV_ORIGIN:http://localhost:8081}"})
     @GetMapping
     public List<IgricaResponse> pronadjiSve() {
         return igricaService.pronadjiSve();

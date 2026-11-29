@@ -20,7 +20,7 @@ public class NivoController {
         this.nivoService = nivoService;
     }
 
-    @CrossOrigin(origins = "http://localhost:8081")
+    @CrossOrigin(origins = {"http://localhost:8081", "${MOBILE_DEV_ORIGIN:http://localhost:8081}"})
     @GetMapping
     public List<NivoResponse> pronadjiSve() {
         return nivoService.pronadjiSve();

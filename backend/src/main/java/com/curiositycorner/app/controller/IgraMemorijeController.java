@@ -18,7 +18,7 @@ public class IgraMemorijeController {
         this.memorije = memorije;
     }
 
-    @CrossOrigin(origins = "http://localhost:8081")
+    @CrossOrigin(origins = {"http://localhost:8081", "${MOBILE_DEV_ORIGIN:http://localhost:8081}"})
     @GetMapping
     public ResponseEntity<MemorijaResponse> raspored(@PathVariable Long id) {
         var memorija = memorije.pronadji(id);

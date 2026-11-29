@@ -13,7 +13,7 @@ public class TipAktivnostiController {
 
     public TipAktivnostiController(TipAktivnostiService service) { this.service = service; }
 
-    @CrossOrigin(origins = "http://localhost:8081")
+    @CrossOrigin(origins = {"http://localhost:8081", "${MOBILE_DEV_ORIGIN:http://localhost:8081}"})
     @GetMapping
     public List<TipAktivnostiResponse> pronadjiSve() { return service.pronadjiSve(); }
 }

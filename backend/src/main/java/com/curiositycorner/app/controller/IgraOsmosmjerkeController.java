@@ -23,13 +23,13 @@ public class IgraOsmosmjerkeController {
         this.osmosmjerke = osmosmjerke;
     }
 
-    @CrossOrigin(origins = "http://localhost:8081")
+    @CrossOrigin(origins = {"http://localhost:8081", "${MOBILE_DEV_ORIGIN:http://localhost:8081}"})
     @GetMapping
     public ResponseEntity<OsmosmjerkaService.PrikazZaIgru> prikaz(@PathVariable Long id) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(osmosmjerke.prikazZaIgru(id));
     }
 
-    @CrossOrigin(origins = "http://localhost:8081")
+    @CrossOrigin(origins = {"http://localhost:8081", "${MOBILE_DEV_ORIGIN:http://localhost:8081}"})
     @PostMapping("/provjera")
     public OsmosmjerkaService.RezultatPoteza provjeri(@PathVariable Long id, @Valid @RequestBody Potez potez) {
         return osmosmjerke.provjeriPutanju(id, potez.pocetniRed(), potez.pocetnaKolona(),

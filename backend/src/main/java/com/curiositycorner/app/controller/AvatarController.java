@@ -19,6 +19,7 @@ public class AvatarController {
         this.service = service;
     }
 
+    @CrossOrigin(origins = {"http://localhost:8081", "${MOBILE_DEV_ORIGIN:http://localhost:8081}"})
     @GetMapping
     public List<AvatarResponse> pronadjiSve(@RequestParam(required = false) Boolean aktivan) {
         return service.pronadjiSve(aktivan);
