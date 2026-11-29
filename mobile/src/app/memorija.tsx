@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 type Kartica = { id: number; brojPara: number; idSadrzaja: number };
 type Par = { brojPara: number; idSadrzaja: number; putanjaSlike: string; alternativniTekst: string | null };
@@ -9,6 +9,7 @@ const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 export default function MemorijaScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const { id, uputstvo } = useLocalSearchParams<{ id: string; uputstvo?: string }>();
   const [memorija, setMemorija] = useState<Memorija | null>(null);
   const [ucitavanje, setUcitavanje] = useState(true);
@@ -65,6 +66,8 @@ export default function MemorijaScreen() {
   };
 
   const zavrseno = memorija !== null && memorija.kartice.length > 0 && pronadjeni.length === memorija.kartice.length;
+  // Ograničavamo broj kolona na male ekrane kako kartice ne bi bile preuske.
+  const brojKolona = Math.min(memorija?.brojKolona ?? 2, Math.max(1, Math.floor((Math.min(width - 40, 440)) / 80)));
 
   return (
     <View style={styles.page}>
@@ -80,7 +83,7 @@ export default function MemorijaScreen() {
           {zavrseno ? <View style={styles.success}><Text style={styles.message}>Bravo! Pronašla si sve parove!</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Igraj ponovo</Text></Pressable></View> : null}
           <View style={styles.grid}>
             {memorija?.kartice.map((kartica, index) => (
-              <View key={kartica.id} style={[styles.cardSpace, { width: `${100 / memorija.brojKolona}%` }]}>
+              <View key={kartica.id} style={[styles.cardSpace, { width: `${100 / brojKolona}%` }]}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Kartica ${index + 1}, ${otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id) ? 'otvorena' : 'zatvorena'}`} onPress={() => otvoriKarticu(kartica)} style={styles.card}>
                   {otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id) ? (
                     <Image

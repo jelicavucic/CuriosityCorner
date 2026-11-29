@@ -1,0 +1,195 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+type PodaciOsmosmjerke = { idAktivnosti: number; mreza: string[][]; rijeci: string[] };
+type Polje = { red: number; kolona: number };
+type PronadjenaRijec = { id: number; rijec: string; polja: Polje[] };
+const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+
+export default function OsmosmjerkaScreen() {
+  const router = useRouter();
+  const { id, uputstvo } = useLocalSearchParams<{ id: string; uputstvo?: string }>();
+  const [podaci, setPodaci] = useState<PodaciOsmosmjerke | null>(null);
+  const [ucitavanje, setUcitavanje] = useState(true);
+  const [greska, setGreska] = useState<string | null>(null);
+  const [pocetak, setPocetak] = useState<Polje | null>(null);
+  const [kraj, setKraj] = useState<Polje | null>(null);
+  const [pronadjene, setPronadjene] = useState<PronadjenaRijec[]>([]);
+  const [poruka, setPoruka] = useState('');
+  const [provjerava, setProvjerava] = useState(false);
+  const provjeravaRef = useRef(false);
+  const pocetakRef = useRef<Polje | null>(null);
+  const krajRef = useRef<Polje | null>(null);
+  const mrezaRef = useRef<View>(null);
+  const okvir = useRef({ x: 0, y: 0, sirina: 0 });
+
+  const izmjeriMrezu = () => {
+    mrezaRef.current?.measureInWindow((x, y, sirina) => {
+      okvir.current = { x, y, sirina };
+    });
+  };
+
+  const poljeNaPoziciji = (x: number, y: number): Polje | null => {
+    if (!podaci || !okvir.current.sirina) return null;
+    const brojKolona = podaci.mreza[0].length;
+    const velicina = (okvir.current.sirina - 12) / brojKolona;
+    const kolona = Math.floor((x - okvir.current.x - 6) / velicina);
+    const red = Math.floor((y - okvir.current.y - 6) / velicina);
+    if (red < 0 || red >= podaci.mreza.length || kolona < 0 || kolona >= brojKolona) return null;
+    return { red, kolona };
+  };
+
+  const odabranaPolja = (p: Polje | null, k: Polje | null): Polje[] => {
+    if (!p || !k) return [];
+    const dr = k.red - p.red;
+    const dk = k.kolona - p.kolona;
+    if (dr !== 0 && dk !== 0 && Math.abs(dr) !== Math.abs(dk)) return [p];
+    const duzina = Math.max(Math.abs(dr), Math.abs(dk));
+    return Array.from({ length: duzina + 1 }, (_, i) => ({
+      red: p.red + Math.sign(dr) * i,
+      kolona: p.kolona + Math.sign(dk) * i,
+    }));
+  };
+
+  const oznacena = odabranaPolja(pocetak, kraj);
+
+  const provjeriOdabir = async () => {
+    const p = pocetakRef.current;
+    const k = krajRef.current;
+    if (!p || !k || !apiUrl || provjeravaRef.current) return;
+    const putanja = odabranaPolja(p, k);
+    if (putanja.length === 1 && (p.red !== k.red || p.kolona !== k.kolona)) {
+      setPoruka('Odaberi ravnu putanju: vodoravno, uspravno ili dijagonalno.');
+      setPocetak(null);
+      setKraj(null);
+      return;
+    }
+    provjeravaRef.current = true;
+    setProvjerava(true);
+    try {
+      const odgovor = await fetch(`${apiUrl}/api/aktivnosti/${id}/osmosmjerka/provjera`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pocetniRed: p.red, pocetnaKolona: p.kolona, krajnjiRed: k.red, krajnjaKolona: k.kolona }),
+      });
+      if (!odgovor.ok) throw new Error('Provjera nije uspjela.');
+      const rezultat: { tacan: boolean; idRijeci: number | null; rijec: string | null } = await odgovor.json();
+      if (rezultat.tacan && rezultat.idRijeci != null && rezultat.rijec) {
+        const idRijeci = rezultat.idRijeci;
+        if (pronadjene.some((r) => r.id === idRijeci)) setPoruka('Tu riječ si već pronašla.');
+        else {
+          setPronadjene((prethodne) => [...prethodne, { id: idRijeci, rijec: rezultat.rijec!, polja: putanja }]);
+          setPoruka('Bravo! Pronašla si riječ.');
+        }
+      } else setPoruka('To nije tražena riječ. Pokušaj ponovo.');
+    } catch {
+      setPoruka('Provjera nije uspjela. Provjeri vezu i pokušaj ponovo.');
+    } finally {
+      setPocetak(null);
+      setKraj(null);
+      pocetakRef.current = null;
+      krajRef.current = null;
+      provjeravaRef.current = false;
+      setProvjerava(false);
+    }
+  };
+
+  const ucitaj = useCallback(async (signal?: AbortSignal) => {
+    setUcitavanje(true);
+    setGreska(null);
+    try {
+      if (!apiUrl || !/^\d+$/.test(id ?? '')) throw new Error('Nedostaje adresa ili ID aktivnosti.');
+      const odgovor = await fetch(`${apiUrl}/api/aktivnosti/${id}/osmosmjerka`, { signal });
+      if (!odgovor.ok) throw new Error('Osmosmjerka nije dostupna.');
+      const rezultat: PodaciOsmosmjerke = await odgovor.json();
+      if (!Array.isArray(rezultat.mreza) || rezultat.mreza.length === 0 ||
+          !rezultat.mreza.every((red) => Array.isArray(red) && red.length === rezultat.mreza[0].length) ||
+          rezultat.mreza[0].length === 0 || !Array.isArray(rezultat.rijeci)) throw new Error('Neispravni podaci.');
+      if (!signal?.aborted) setPodaci(rezultat);
+    } catch {
+      if (!signal?.aborted) setGreska('Ne možemo učitati osmosmjerku. Provjeri vezu i da li je igrica aktivna.');
+    } finally {
+      if (!signal?.aborted) setUcitavanje(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void ucitaj(controller.signal);
+    return () => controller.abort();
+  }, [ucitaj]);
+
+  return (
+    <View style={styles.page}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
+        <Text style={styles.title}>Osmosmjerka</Text>
+      </View>
+      {ucitavanje ? <View style={styles.center}><ActivityIndicator size="large" color="#238a7b" /><Text style={styles.message}>Učitavamo mrežu...</Text></View> :
+        greska ? <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Pokušaj ponovo</Text></Pressable></View> :
+        <ScrollView contentContainerStyle={styles.content} onScroll={izmjeriMrezu} scrollEventThrottle={16}>
+          <Text style={styles.message}>{uputstvo || 'Pronađi skrivene riječi u mreži slova.'}</Text>
+          <Text style={styles.note}>Prevuci preko slova da odabereš riječ.</Text>
+          <View
+            ref={mrezaRef}
+            onLayout={izmjeriMrezu}
+            onStartShouldSetResponder={() => !provjerava}
+            onMoveShouldSetResponder={() => !provjerava}
+            onResponderGrant={(event) => {
+              izmjeriMrezu();
+              const polje = poljeNaPoziciji(event.nativeEvent.pageX, event.nativeEvent.pageY);
+              pocetakRef.current = polje;
+              krajRef.current = polje;
+              setPocetak(polje);
+              setKraj(polje);
+              setPoruka('');
+            }}
+            onResponderMove={(event) => {
+              const polje = poljeNaPoziciji(event.nativeEvent.pageX, event.nativeEvent.pageY);
+              if (polje) { krajRef.current = polje; setKraj(polje); }
+            }}
+            onResponderRelease={() => void provjeriOdabir()}
+            onResponderTerminate={() => { pocetakRef.current = null; krajRef.current = null; setPocetak(null); setKraj(null); }}
+            style={styles.grid}
+          >
+            {podaci?.mreza.map((red, redIndex) => (
+              <View key={redIndex} style={styles.row}>
+                {red.map((slovo, kolona) => <View key={kolona} style={[styles.cell,
+                  pronadjene.some((r) => r.polja.some((p) => p.red === redIndex && p.kolona === kolona)) && styles.found,
+                  oznacena.some((p) => p.red === redIndex && p.kolona === kolona) && styles.selected]}><Text selectable={false} adjustsFontSizeToFit numberOfLines={1} style={styles.letter}>{slovo}</Text></View>)}
+              </View>
+            ))}
+          </View>
+          {provjerava ? <Text style={styles.note}>Provjeravamo...</Text> : poruka ? <Text style={styles.note}>{poruka}</Text> : null}
+          <Text style={styles.wordsTitle}>Pronađi riječi</Text>
+          {podaci?.rijeci.map((rijec, index) => {
+            const redniPonavljanja = podaci.rijeci.slice(0, index + 1).filter((r) => r === rijec).length;
+            const pronadjena = pronadjene.filter((r) => r.rijec === rijec).length >= redniPonavljanja;
+            return <Text key={index} style={styles.message}>{pronadjena ? '✓ ' : '○ '}{rijec}</Text>;
+          })}
+          {podaci && podaci.rijeci.length > 0 && pronadjene.length === podaci.rijeci.length ? <Text style={styles.wordsTitle}>Bravo! Pronašla si sve riječi!</Text> : null}
+        </ScrollView>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#B5EADF', paddingTop: 56, paddingHorizontal: 20 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  back: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5B3', alignItems: 'center', justifyContent: 'center' },
+  backText: { fontSize: 36, lineHeight: 40, color: '#317e72' },
+  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#FFDAD0', borderRadius: 24, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#80575A', marginRight: 58 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  content: { alignItems: 'center', paddingVertical: 24, paddingBottom: 48 },
+  message: { fontFamily: 'Baloo2_400Regular', color: '#285F56', textAlign: 'center', fontSize: 18 },
+  note: { fontFamily: 'Baloo2_400Regular', color: '#476D65', textAlign: 'center', fontSize: 14, marginVertical: 16 },
+  grid: { width: '100%', maxWidth: 440, backgroundColor: '#F5FCF7', padding: 6, borderRadius: 16 },
+  row: { flexDirection: 'row' },
+  cell: { flex: 1, aspectRatio: 1, margin: 2, backgroundColor: '#FFF3AE', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  selected: { backgroundColor: '#F6AFA6' },
+  found: { backgroundColor: '#9EDCC0' },
+  letter: { fontFamily: 'Baloo2_700Bold', fontSize: 24, color: '#25665B' },
+  wordsTitle: { fontFamily: 'Baloo2_700Bold', color: '#25665B', fontSize: 20, marginTop: 22 },
+  retry: { backgroundColor: '#FFF3AE', borderRadius: 20, paddingHorizontal: 20, paddingVertical: 10, marginTop: 18 },
+});

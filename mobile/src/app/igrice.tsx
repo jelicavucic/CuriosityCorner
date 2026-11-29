@@ -86,9 +86,12 @@ export default function IgriceScreen() {
               const oznaka = tipovi.find((tip) => tip.id === aktivnost.idTipa)?.oznaka;
               return (
                 <Pressable key={aktivnost.id} accessibilityRole="button" style={styles.card}
-                  onPress={() => oznaka === 'memorija' && router.push({ pathname: './memorija', params: { id: String(aktivnost.id), uputstvo: aktivnost.uputstvo } })}>
+                  onPress={() => {
+                    if (oznaka === 'memorija') router.push({ pathname: './memorija', params: { id: String(aktivnost.id), uputstvo: aktivnost.uputstvo } });
+                    if (oznaka === 'osmosmjerka') router.push({ pathname: './osmosmjerka', params: { id: String(aktivnost.id), uputstvo: aktivnost.uputstvo } });
+                  }}>
                   <View style={styles.circle}><Text style={styles.number}>{aktivnost.redniBroj}</Text></View>
-                  <Text style={styles.name}>{oznaka === 'memorija' ? 'Memorija' : 'Aktivnost uskoro'}</Text>
+                  <Text style={styles.name}>{oznaka === 'memorija' ? 'Memorija' : oznaka === 'osmosmjerka' ? 'Osmosmjerka' : 'Aktivnost uskoro'}</Text>
                   <Text style={styles.description}>{aktivnost.uputstvo}</Text>
                 </Pressable>
               );

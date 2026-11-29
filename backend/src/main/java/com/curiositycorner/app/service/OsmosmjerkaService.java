@@ -41,6 +41,36 @@ public class OsmosmjerkaService {
         return uResponse(osmosmjerka, rijeci.findByIdAktivnostiOrderByIdAsc(id));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PrikazZaIgru prikazZaIgru(Long id) {
+        Aktivnost aktivnost = aktivnosti.findById(id).orElseThrow(() -> nemaAktivnosti(id));
+        provjeriTip(aktivnost);
+        if (!"AKTIVNA".equals(aktivnost.getNivo().getIgrica().getStatus())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Aktivnost nije dostupna za igru.");
+        }
+        Osmosmjerka osmosmjerka = osmosmjerke.findById(id).orElseThrow(() ->
+                new ApiException(HttpStatus.NOT_FOUND, "Konfiguracija osmosmjerke jos nije unesena."));
+        return new PrikazZaIgru(id, osmosmjerka.getMreza(), rijeci.findByIdAktivnostiOrderByIdAsc(id)
+                .stream().map(SkrivenaRijec::getRijec).toList());
+    }
+
+    public record PrikazZaIgru(Long idAktivnosti, List<List<String>> mreza, List<String> rijeci) { }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public RezultatPoteza provjeriPutanju(Long id, int pocetniRed, int pocetnaKolona, int krajnjiRed, int krajnjaKolona) {
+        // Ponovo provjeravamo tip i status, kao i pri učitavanju igre.
+        prikazZaIgru(id);
+        return rijeci.findByIdAktivnostiOrderByIdAsc(id).stream()
+                .filter(r -> (r.getPocetniRed() == pocetniRed && r.getPocetnaKolona() == pocetnaKolona
+                        && r.getKrajnjiRed() == krajnjiRed && r.getKrajnjaKolona() == krajnjaKolona)
+                        || (r.getPocetniRed() == krajnjiRed && r.getPocetnaKolona() == krajnjaKolona
+                        && r.getKrajnjiRed() == pocetniRed && r.getKrajnjaKolona() == pocetnaKolona))
+                .findFirst().map(r -> new RezultatPoteza(true, r.getId(), r.getRijec()))
+                .orElse(new RezultatPoteza(false, null, null));
+    }
+
+    public record RezultatPoteza(boolean tacan, Long idRijeci, String rijec) { }
+
     @Transactional
     public OsmosmjerkaResponse sacuvaj(Long id, OsmosmjerkaRequest request) {
         provjeriTip(aktivnosti.pronadjiZaIzmjenu(id).orElseThrow(() -> nemaAktivnosti(id)));
