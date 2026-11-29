@@ -198,7 +198,7 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+      <TouchableOpacity style={styles.backButton} onPress={() => router.canGoBack() ? router.back() : router.replace('/')}>
         <Image source={require('../../assets/images/back.png')} style={styles.backIcon} resizeMode="contain" />
       </TouchableOpacity>
 

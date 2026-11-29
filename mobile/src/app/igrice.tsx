@@ -63,7 +63,8 @@ export default function IgriceScreen() {
   const nazad = () => {
     if (odabraniNivo) setOdabraniNivo(null);
     else if (odabrana) setOdabrana(null);
-    else router.back();
+    else if (router.canGoBack()) router.back();
+    else router.replace('/categories');
   };
 
   return (

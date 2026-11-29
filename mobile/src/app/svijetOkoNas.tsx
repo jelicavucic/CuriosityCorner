@@ -1,11 +1,39 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, ImageBackground, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const CIRCLE_SIZE = 130
+type Kategorija = { id: number; naziv: string; idNadkategorije: number | null };
+const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 export default function CategoriesScreen() {
     const router = useRouter();
+    const [poruka, setPoruka] = useState('');
+    const [ucitavanje, setUcitavanje] = useState(false);
+
+    const otvoriPotkategoriju = async (naziv: string) => {
+      if (ucitavanje) return;
+      setUcitavanje(true);
+      setPoruka('');
+      try {
+        if (!apiUrl) throw new Error('Nedostaje adresa servera.');
+        const odgovor = await fetch(`${apiUrl}/api/kategorije`);
+        if (!odgovor.ok) throw new Error('Kategorije nisu dostupne.');
+        const kategorije: Kategorija[] = await odgovor.json();
+        if (!Array.isArray(kategorije)) throw new Error('Neispravni podaci.');
+        const roditelj = kategorije.find(k => k.naziv === 'Svijet oko nas' && k.idNadkategorije == null);
+        const podudarne = kategorije.filter(k => roditelj && k.idNadkategorije === roditelj.id && k.naziv === naziv);
+        if (podudarne.length !== 1) {
+          setPoruka('Ova oblast trenutno nije dostupna.');
+          return;
+        }
+        router.push({ pathname: '/igrice', params: { kategorijaId: String(podudarne[0].id), naziv: podudarne[0].naziv } });
+      } catch {
+        setPoruka('Ne možemo učitati oblasti. Provjeri vezu sa serverom.');
+      } finally {
+        setUcitavanje(false);
+      }
+    };
     
   return (
     <ImageBackground
@@ -29,7 +57,7 @@ export default function CategoriesScreen() {
         <View style={styles.buttonsContainer}>
             <View style={styles.row}>
                 <View style={styles.buttonWrapper}>
-                        <TouchableOpacity style={[styles.yellowCircle]} onPress={() => router.push('/math')}>
+                        <TouchableOpacity style={[styles.yellowCircle]} onPress={() => void otvoriPotkategoriju('Životinje')} disabled={ucitavanje}>
                              <Image
                                 source={require('../../assets/images/zivotinje.png')}
                                 style={[styles.imageStyle, {height:150, width: 140}]}
@@ -39,7 +67,7 @@ export default function CategoriesScreen() {
                         <Text style = {[styles.buttonLabel]}>Životinje</Text>
                 </View>
                 <View style={styles.buttonWrapper}>
-                    <TouchableOpacity style={[styles.yellowCircle]}>
+                    <TouchableOpacity style={[styles.yellowCircle]} onPress={() => void otvoriPotkategoriju('Geografija')} disabled={ucitavanje}>
                         <Image
                             source={require('../../assets/images/geografija.png')}
                             style={[styles.imageStyle, {height:140, width: 140}]}
@@ -52,7 +80,7 @@ export default function CategoriesScreen() {
         
             <View style={styles.row}>
                 <View style={styles.buttonWrapper}>
-                    <TouchableOpacity style={[styles.yellowCircle]}>
+                    <TouchableOpacity style={[styles.yellowCircle]} onPress={() => void otvoriPotkategoriju('Priroda')} disabled={ucitavanje}>
                         <Image
                             source={require('../../assets/images/priroda.png')}
                             style={[styles.imageStyle, {height:140, width: 140}]}
@@ -72,7 +100,8 @@ export default function CategoriesScreen() {
                     <Text style = {[styles.buttonLabel]}>Test</Text>
                 </View>
              </View>
-        </View>    
+        </View>
+        {ucitavanje ? <Text>Učitavamo...</Text> : poruka ? <Text accessibilityLiveRegion="polite">{poruka}</Text> : null}
     </View>   
         
 
