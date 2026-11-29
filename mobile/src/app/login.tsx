@@ -1,13 +1,23 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Image, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
-const avatars = [
-  require('../../assets/images/avatar1.png'),
-  require('../../assets/images/avatar2.png'),
-  require('../../assets/images/avatar3.png'),
-];
+const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+
+const profilesKey = 'curiosity-corner:profiles:v1';
+let pendingProfilesWrite: Promise<void> = Promise.resolve();
+
+type Avatar = {
+  id: number;
+  naziv: string;
+  putanjaSlike: string;
+};
+
+function slikaAvatara(avatar: Avatar) {
+  return { uri: `${apiUrl}${avatar.putanjaSlike}` };
+}
 
 // Dimenzije petougla - krugovi se raspoređuju po zamišljenom krugu i povezuju linijama
 const PENTAGON_SIZE = 280;
@@ -27,8 +37,15 @@ const pentagonPoints = [0, 1, 2, 3, 4].map((i) => {
 type Profile = {
   name: string;
   color: string;
-  avatar: any;
+  avatar: Avatar | null;
 } | null;
+
+function sacuvajProfile(profiles: Profile[]) {
+  const snapshot = JSON.stringify(profiles);
+  const upis = pendingProfilesWrite.then(() => AsyncStorage.setItem(profilesKey, snapshot));
+  pendingProfilesWrite = upis.catch(() => {});
+  return upis;
+}
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -44,67 +61,121 @@ export default function LoginScreen() {
     null,
   ]);
 
+  const [profilesReady, setProfilesReady] = useState(false);
+  const [profilesError, setProfilesError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    pendingProfilesWrite
+      .then(() => AsyncStorage.getItem(profilesKey))
+      .then((savedProfiles) => {
+        if (cancelled) return;
+        if (savedProfiles !== null) setProfiles(JSON.parse(savedProfiles));
+        setProfilesReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setProfilesError('Sačuvani profili se nisu mogli učitati.');
+      });
+
+    return () => { cancelled = true; };
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
+      if (!profilesReady) return;
+
       // noviNalog moze biti string, niz ili undefined - normalizuj
       const ime = Array.isArray(noviNalog) ? noviNalog[0] : noviNalog;
 
       if (ime && ime.trim().length > 0) {
-        setProfiles((prev) => {
-          // ne dodaj opet ako profil sa tim imenom vec postoji
-          const vecPostoji = prev.some((p) => p?.name === ime.trim());
-          if (vecPostoji) return prev;
-
-          const praznoMesto = prev.findIndex((p) => p === null);
-          if (praznoMesto === -1) return prev;
-
+        const praznoMesto = profiles.findIndex((profil) => profil === null);
+        if (praznoMesto !== -1 && !profiles.some((profil) => profil?.name === ime.trim())) {
           const boje = ['#F27C8D', '#4472C4', '#3CB878', '#F2A93B', '#9B59B6'];
-
-          const novi = [...prev];
+          const novi = [...profiles];
           novi[praznoMesto] = {
             name: ime.trim(),
             color: boje[praznoMesto],
             avatar: null,
           };
-          return novi;
-        });
+          setProfiles(novi);
+          void sacuvajProfile(novi)
+            .then(() => setProfilesError(null))
+            .catch(() => setProfilesError('Profil se nije mogao sačuvati na uređaju.'));
+        }
 
         // ocisti parametar da se profil ne bi ponovo dodao pri sledecem fokusu
         router.setParams({ noviNalog: undefined });
       }
-    }, [noviNalog])
+    }, [noviNalog, profiles, profilesReady, router])
   );
 
   const [avatarModalVisible, setAvatarModalVisible] = useState(false);
   const [avatarPickIndex, setAvatarPickIndex] = useState<number | null>(null);
+  const [avatars, setAvatars] = useState<Avatar[] | null>(null);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarSaveError, setAvatarSaveError] = useState(false);
+  const savingAvatar = useRef(false);
 
-  // ... ostatak komponente (otvoriIzborAvatara, izaberiAvatar, udjiUIgru, kliknutoNaProfil, return...) ostaje isti
+  useEffect(() => {
+    if (!avatarModalVisible) return;
+
+    const controller = new AbortController();
+
+    async function ucitajAvatare() {
+      try {
+        if (!apiUrl) throw new Error('Podesi EXPO_PUBLIC_API_URL u mobile/.env.local.');
+
+        const odgovor = await fetch(`${apiUrl}/api/avatari?aktivan=true`, {
+          signal: controller.signal,
+        });
+        if (!odgovor.ok) throw new Error(`Učitavanje avatara nije uspjelo (HTTP ${odgovor.status}).`);
+
+        const lista: Avatar[] = await odgovor.json();
+        if (!controller.signal.aborted) setAvatars(lista);
+      } catch (greska) {
+        if (controller.signal.aborted) return;
+        setAvatarError(greska instanceof Error ? greska.message : 'Učitavanje avatara nije uspjelo.');
+      }
+    }
+
+    void ucitajAvatare();
+    return () => controller.abort();
+  }, [avatarModalVisible]);
 
   const otvoriIzborAvatara = (index: number) => {
+    setAvatars(null);
+    setAvatarError(null);
+    setAvatarSaveError(false);
     setAvatarPickIndex(index);
     setAvatarModalVisible(true);
   };
 
-  const izaberiAvatar = (avatar: any) => {
-    if (avatarPickIndex === null) return;
+  const zatvoriIzborAvatara = () => {
+    if (!savingAvatar.current) setAvatarModalVisible(false);
+  };
+
+  const izaberiAvatar = async (avatar: Avatar) => {
+    if (avatarPickIndex === null || savingAvatar.current) return;
 
     const noviProfili = [...profiles];
     const profil = noviProfili[avatarPickIndex];
+    if (!profil) return;
 
-    if (profil) {
-      noviProfili[avatarPickIndex] = {
-        ...profil,
-        avatar,
-      };
+    noviProfili[avatarPickIndex] = { ...profil, avatar };
+    savingAvatar.current = true;
+    setAvatarSaveError(false);
+    try {
+      await sacuvajProfile(noviProfili);
       setProfiles(noviProfili);
+      setProfilesError(null);
+      setAvatarModalVisible(false);
+      setAvatarPickIndex(null);
+    } catch {
+      setAvatarSaveError(true);
+    } finally {
+      savingAvatar.current = false;
     }
-
-    setAvatarModalVisible(false);
-    setAvatarPickIndex(null);
-  };
-
-  const udjiUIgru = (index: number) => {
-    router.push('./kategorije');
   };
 
   const kliknutoNaProfil = (index: number) => {
@@ -122,8 +193,7 @@ export default function LoginScreen() {
       return;
     }
 
-    // Nalog postoji i avatar je izabran -> ulazak u igru (za sad ne radi ništa)
-    udjiUIgru(index);
+    router.push('/categories');
   };
 
   return (
@@ -143,6 +213,7 @@ export default function LoginScreen() {
       </TouchableOpacity>
 
       <View style={styles.card}>
+        {profilesError && <Text style={styles.avatarMessage}>{profilesError}</Text>}
         <View style={styles.pentagonContainer}>
 
           {/* Linije koje povezuju krugove u oblik petougla */}
@@ -181,15 +252,17 @@ export default function LoginScreen() {
                     top: tacka.y - CIRCLE_SIZE / 2,
                   },
                 ]}
+                disabled={!profilesReady}
                 onPress={() => kliknutoNaProfil(index)}
               >
                 {profil ? (
                   <>
                     {profil.avatar ? (
-                      <Image source={profil.avatar} style={styles.avatarImage} resizeMode="contain" />
+                      <Image source={slikaAvatara(profil.avatar)} style={styles.avatarImage} resizeMode="contain" />
                     ) : (
                       <TouchableOpacity
                         style={styles.plusBadge}
+                        disabled={!profilesReady}
                         onPress={() => otvoriIzborAvatara(index)}
                       >
                         <Text style={styles.plusBadgeText}>+</Text>
@@ -218,23 +291,34 @@ export default function LoginScreen() {
         visible={avatarModalVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setAvatarModalVisible(false)}
+        onRequestClose={zatvoriIzborAvatara}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Izaberi avatar</Text>
+            {avatarSaveError && (
+              <Text style={styles.avatarMessage}>Avatar se nije mogao sačuvati. Izaberi ga ponovo.</Text>
+            )}
 
-            <View style={styles.avatarOptionsRow}>
-              {avatars.map((avatar, i) => (
-                <TouchableOpacity key={i} onPress={() => izaberiAvatar(avatar)}>
-                  <Image source={avatar} style={styles.avatarOptionImage} resizeMode="contain" />
-                </TouchableOpacity>
-              ))}
-            </View>
+            {avatarError ? (
+              <Text style={styles.avatarMessage}>{avatarError}</Text>
+            ) : avatars === null ? (
+              <ActivityIndicator style={styles.avatarMessage} accessibilityLabel="Učitavam avatare" />
+            ) : avatars.length === 0 ? (
+              <Text style={styles.avatarMessage}>Nema aktivnih avatara.</Text>
+            ) : (
+              <View style={styles.avatarOptionsRow}>
+                {avatars.map((avatar) => (
+                  <TouchableOpacity key={avatar.id} onPress={() => izaberiAvatar(avatar)} accessibilityLabel={avatar.naziv}>
+                    <Image source={slikaAvatara(avatar)} style={styles.avatarOptionImage} resizeMode="contain" />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
 
             <TouchableOpacity
               style={styles.modalCloseButton}
-              onPress={() => setAvatarModalVisible(false)}
+              onPress={zatvoriIzborAvatara}
             >
               <Text style={styles.modalCloseButtonText}>Zatvori</Text>
             </TouchableOpacity>
@@ -415,6 +499,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 16,
     marginBottom: 16,
+  },
+
+  avatarMessage: {
+    marginBottom: 16,
+    textAlign: 'center',
   },
 
   avatarOptionImage: {

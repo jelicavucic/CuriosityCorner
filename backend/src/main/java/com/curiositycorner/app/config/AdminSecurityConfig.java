@@ -47,6 +47,11 @@ public class AdminSecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contexts) throws Exception {
         RequestMatcher zasticeneRute = zasticeneRute();
         var putanje = withDefaults();
+        RequestMatcher mobilneRute = new OrRequestMatcher(
+                putanje.matcher("/api/pokusaji-igre/**"),
+                putanje.matcher("/api/pokusaji-aktivnosti/**"),
+                putanje.matcher("/api/igraci/{id}/napredak"),
+                putanje.matcher("/api/igraci/{id}/pokusaji-igre"));
         return http
                 .securityContext(context -> context.securityContextRepository(contexts))
                 .requestCache(cache -> cache.disable())
@@ -56,10 +61,11 @@ public class AdminSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/admin/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/admin/auth/login").permitAll()
                         .requestMatchers(zasticeneRute).hasRole("ADMIN")
+                        .requestMatchers(mobilneRute).hasRole("KORISNIK")
                         .anyRequest().permitAll())
                 .csrf(csrf -> csrf.requireCsrfProtectionMatcher(new OrRequestMatcher(
                         putanje.matcher(HttpMethod.POST, "/api/admin/auth/login"),
-                        request -> zasticeneRute.matches(request)
+                        request -> (zasticeneRute.matches(request) || mobilneRute.matches(request))
                                 && !HttpMethod.GET.matches(request.getMethod())
                                 && !HttpMethod.HEAD.matches(request.getMethod())
                                 && !HttpMethod.OPTIONS.matches(request.getMethod()))))

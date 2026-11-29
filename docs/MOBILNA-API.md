@@ -76,27 +76,52 @@ async function ucitajKategorije(): Promise<Kategorija[]> {
 
 Ove rute trenutno vraćaju liste za filtriranje u aplikaciji. Na primjer, ako je ID kategorije `3`, iz odgovora na `GET /api/igrice` uzmite `igrice.filter(igrica => igrica.idKategorije === 3)`. U aplikaciji koristite ID dobijen iz odgovora za odabranu karticu. Slike koje su već uz ekran mogu se i dalje učitavati iz lokalnih fajlova.
 
-## Planirani zahtjevi tokom igranja
+## Pokušaji i napredak
 
-Rute za korisničku prijavu, profile djece, pokušaje i poteze dio su [Dogovora](DOGOVOR.md). Primjeri ispod pokazuju planirani tok. Tačan JSON odgovora za igranje dogovara se s osobom koja radi zajednički servis pokušaja.
+Sve rute u ovoj sekciji zahtijevaju Spring Security identitet običnog korisnika s ulogom ROLE_KORISNIK. Buduća mobilna prijava treba postaviti principal MobilniKorisnik s ID-em naloga iz baze i dogovoriti prijenos sesije ili tokena s klijentom. Za sesiju se zadržava CSRF zaštita pri upisu. ID igrača u zahtjevu služi za izbor profila. Server provjerava vlasništvo i za tuđi profil ili pokušaj vraća 404. Bez mobilnog identiteta zahtjevi su odbijeni.
 
-1. Kad dijete započne nivo, aplikacija pošalje `POST /api/pokusaji-igre` i sačuva ID pokušaja igre.
-2. Kad započne aktivnost, pošalje `POST /api/pokusaji-igre/{id}/pokusaji-aktivnosti`. U toj putanji `{id}` je ID pokušaja igre. Za naredne poteze koristi ID novog pokušaja **aktivnosti**.
-3. Za pitanje ekran prikaže tekst i ponuđene odgovore koje dobije u podacima za igranje. Kad dijete izabere odgovor, ekran pošalje ID izbora:
+| Primjer zahtjeva | Uspješan odgovor |
+| --- | --- |
+| POST /api/pokusaji-igre s JSON-om `{"idIgraca":5,"idIgrice":2,"idNivoa":8}` | 201, pokušaj igre G u nastavku |
+| POST /api/pokusaji-igre/30/pokusaji-aktivnosti s `{"idAktivnosti":11}` | 201, pokušaj aktivnosti A u nastavku |
+| GET /api/pokusaji-igre/30 | 200, G s listom započetih aktivnosti |
+| GET /api/pokusaji-aktivnosti/24 | 200, A sa sačuvanim potezima |
+| POST /api/pokusaji-igre/30/zavrsetak bez tijela | 200, G sa statusom ZAVRSEN i konačnim bodovima |
+| POST /api/pokusaji-igre/30/prekid bez tijela | 200, G sa statusom PREKINUT i dotad osvojenim bodovima |
+| GET /api/igraci/5/pokusaji-igre | 200, niz sažetaka G s praznim poljem aktivnosti, najnoviji prvo |
+| GET /api/igraci/5/napredak | 200, `{"idIgraca":5,"brojZavrsenihNivoa":1,"ukupniBodovi":10,"nivoi":[{"idIgrice":2,"idNivoa":8,"najboljiBodovi":10}]}` |
 
-   ```http
-   POST /api/pokusaji-aktivnosti/24/odgovori
-   Content-Type: application/json
+ID 30 označava pokušaj nivoa, ID 24 pokušaj aktivnosti, a ID 5 dječiji profil. Za JSON upise šaljite Content-Type application/json.
 
-   {
-     "idZahtjeva": "a273050e-4b3a-47a4-941e-825242198a2a",
-     "idIzabranogOdgovora": 7
-   }
-   ```
+Primjer G pri početku:
 
-   Kod `fetch` poziva za ovaj primjer koristite `method: 'POST'`, zaglavlje `Content-Type: application/json` i `body: JSON.stringify(potez)`. ID `24` označava pokušaj aktivnosti, a `7` jedan ponuđeni odgovor. Ako isti potez morate ponovo poslati zbog prekida veze, zadržite njegov `idZahtjeva` kako backend ne bi dvaput dodijelio bodove.
+```json
+{"id":30,"idIgraca":5,"idIgrice":2,"idNivoa":8,"status":"U_TOKU","vrijemePocetka":"2026-11-29T10:00:00","vrijemeZavrsetka":null,"osvojeniBodovi":0,"maksimalniBodovi":10,"aktivnosti":[]}
+```
 
-4. Backend provjerava potez i čuva rezultat. Ekran iz odgovora prikaže ishod. Za završetak nivoa planiran je `POST /api/pokusaji-igre/{id}/zavrsetak`.
+Primjer A pri početku:
+
+```json
+{"id":24,"idPokusajaIgre":30,"idAktivnosti":11,"redniBrojPokusaja":1,"status":"U_TOKU","vrijemePocetka":"2026-11-29T10:00:10","vrijemeZavrsetka":null,"tacno":null,"osvojeniBodovi":0,"potezi":[]}
+```
+
+Za nastavak učitaj isti ID pokušaja igre ili ga pronađi u historiji. Ponovljeni početak iste aktivnosti vraća otvoreni pokušaj. Nova aktivnost nakon zatvaranja pokušaja igre i novi potez u zatvorenom pokušaju vraćaju 409.
+
+**Za potvrdu s timom.** Trenutno završetak traži završen pokušaj svake aktivnosti nivoa, uključujući netačne rezultate. Bodovi nivoa su zbir najboljeg rezultata po aktivnosti. Napredak je zbir najboljih bodova po završenom nivou i broj različitih završenih nivoa. Tim treba potvrditi prikaz napretka, pravilo otključavanja i treba li za završetak tražiti tačnost ili minimalan broj bodova.
+
+### Primjer integracije za pitanje
+
+`GET /api/pokusaji-aktivnosti/24/pitanje` vraća `{"idSadrzaja":1,"odgovori":[{"id":7,"idSadrzaja":2}]}`. Sadržaj učitaj preko postojećih ruta. Pošalji `POST /api/pokusaji-aktivnosti/24/odgovori` s `{"idZahtjeva":"a273050e-4b3a-47a4-941e-825242198a2d","idIzabranogOdgovora":7}`. Primjer odgovora 200:
+
+```json
+{"idZahtjeva":"a273050e-4b3a-47a4-941e-825242198a2d","vrsta":"odgovori","sadrzaj":"7","tacno":true,"dodijeljeniBodovi":10,"osvojeniBodovi":10,"zavrsena":true}
+```
+
+Ponovi isti UUID i sadržaj pri mrežnom retryju. Server vraća isti sačuvani odgovor. Isti UUID unutar istog pokušaja aktivnosti s izmijenjenim sadržajem ili drugom vrstom poteza daje 409. GET stanja vraća poteze redom upisa. Primjer pitanja daje bodove konfigurirane na aktivnosti za tačan odgovor i završava jedan pokušaj aktivnosti po odgovoru. Potvrda pravila i probni tok s Osobom 2 još su potrebni.
+
+Servis igre poziva `PokusajAktivnostiService.evidentirajPotez` kao ulaz u transakciju, s ID-em pokušaja, UUID-om, vrstom, kanonskim sadržajem i funkcijom za serversku provjeru. Funkcija se izvršava nakon provjere vlasništva i zaključavanja pokušaja, samo za novi potez. Za igre s više poteza funkcija smije čitati prethodne poteze i spremiti stanje u istoj transakciji. Vratite tačnost, dodijeljene bodove i oznaku završetka aktivnosti.
+
+Prije pokretanja novih ruta primijenite blok za `potez_aktivnosti` na kraju `database/schema.sql`. Dodatna tabela trajno čuva sadržaj i rezultat zahtjeva, a jedinstveni ključ sprečava duplikate. Postojeći pokušaji i rezultati ostaju sačuvani.
 
 ### Spajanje
 
