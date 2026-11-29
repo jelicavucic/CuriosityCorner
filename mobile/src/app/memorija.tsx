@@ -17,6 +17,9 @@ export default function MemorijaScreen() {
   const [otvorene, setOtvorene] = useState<number[]>([]);
   const [pronadjeni, setPronadjeni] = useState<number[]>([]);
   const [potezi, setPotezi] = useState(0);
+  const [spremneSlike, setSpremneSlike] = useState<number[]>([]);
+  const [visinaSadrzaja, setVisinaSadrzaja] = useState(0);
+  const [visinaUputstva, setVisinaUputstva] = useState(0);
 
   const ucitaj = useCallback(async (signal?: AbortSignal) => {
     setUcitavanje(true);
@@ -27,7 +30,21 @@ export default function MemorijaScreen() {
       if (!odgovor.ok) throw new Error('Memorija nije dostupna.');
       const podaci: Memorija = await odgovor.json();
       if (!Array.isArray(podaci.kartice) || !Array.isArray(podaci.parovi) || podaci.kartice.length === 0 || podaci.brojKolona < 2 || podaci.brojKolona > 10) throw new Error('Neispravni podaci.');
+      // Sačekaj kratko da se slike pripreme prije nego što dijete otvori kartice.
+      // Ako je mreža spora ili priprema ne uspije, igra ipak ostaje dostupna.
+      const slike = podaci.parovi.filter((par) => !!par.putanjaSlike)
+        .map((par) => Image.prefetch(`${apiUrl}${par.putanjaSlike}`));
+      let granica: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.allSettled(slike),
+          new Promise<void>((resolve) => { granica = setTimeout(resolve, 8000); }),
+        ]);
+      } finally {
+        if (granica) clearTimeout(granica);
+      }
       if (!signal?.aborted) {
+        setSpremneSlike([]);
         setMemorija(podaci);
         setOtvorene([]);
         setPronadjeni([]);
@@ -47,7 +64,7 @@ export default function MemorijaScreen() {
   }, [ucitaj]);
 
   useEffect(() => {
-    if (otvorene.length !== 2 || !memorija) return;
+    if (otvorene.length !== 2 || !memorija || !otvorene.every(idKartice => spremneSlike.includes(idKartice))) return;
     const prva = memorija.kartice.find((k) => k.id === otvorene[0]);
     const druga = memorija.kartice.find((k) => k.id === otvorene[1]);
     if (!prva || !druga) return;
@@ -57,7 +74,7 @@ export default function MemorijaScreen() {
       setOtvorene([]);
     }, istiPar ? 450 : 1000);
     return () => clearTimeout(timer);
-  }, [otvorene, memorija]);
+  }, [otvorene, memorija, spremneSlike]);
 
   const otvoriKarticu = (kartica: Kartica) => {
     if (otvorene.length >= 2 || otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id)) return;
@@ -68,30 +85,41 @@ export default function MemorijaScreen() {
   const zavrseno = memorija !== null && memorija.kartice.length > 0 && pronadjeni.length === memorija.kartice.length;
   // Ograničavamo broj kolona na male ekrane kako kartice ne bi bile preuske.
   const brojKolona = Math.min(memorija?.brojKolona ?? 2, Math.max(1, Math.floor((Math.min(width - 40, 440)) / 80)));
+  const brojRedova = Math.ceil((memorija?.kartice.length ?? 0) / brojKolona);
+  // Ostavimo prostor za naslov i poruku, pa umanjimo mrežu samo kada je potrebno.
+  const prostorZaMrezu = visinaSadrzaja - visinaUputstva - 72;
+  const sirinaMreze = brojRedova > 0 && prostorZaMrezu > 0
+    ? Math.min(width - 40, 440, Math.max(56, Math.floor(prostorZaMrezu / brojRedova)) * brojKolona)
+    : Math.min(width - 40, 440);
 
   return (
     <View style={styles.page}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={() => router.canGoBack() ? router.back() : router.replace('/categories')} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
         <Text style={styles.title}>Memorija</Text>
       </View>
-      {ucitavanje ? <View style={styles.center}><ActivityIndicator size="large" color="#238a7b" /><Text style={styles.message}>Učitavamo kartice...</Text></View> :
+      {ucitavanje ? <View style={styles.center}><ActivityIndicator size="large" color="#238a7b" /><Text style={styles.message}>Učitavamo kartice i slike...</Text></View> :
         greska ? <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Pokušaj ponovo</Text></Pressable></View> :
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} onLayout={(event) => setVisinaSadrzaja(event.nativeEvent.layout.height)}>
+          <View style={styles.info} onLayout={(event) => setVisinaUputstva(event.nativeEvent.layout.height)}>
           <Text style={styles.message}>{uputstvo || 'Pronađi parove istih slika.'}</Text>
           <Text style={styles.note}>Pronađeno parova: {pronadjeni.length / 2} / {memorija?.kartice.length ? memorija.kartice.length / 2 : 0} · Potezi: {potezi}</Text>
           {zavrseno ? <View style={styles.success}><Text style={styles.message}>Bravo! Pronašla si sve parove!</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Igraj ponovo</Text></Pressable></View> : null}
-          <View style={styles.grid}>
+          </View>
+          <View style={[styles.grid, { width: sirinaMreze }]}>
             {memorija?.kartice.map((kartica, index) => (
               <View key={kartica.id} style={[styles.cardSpace, { width: `${100 / brojKolona}%` }]}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Kartica ${index + 1}, ${otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id) ? 'otvorena' : 'zatvorena'}`} onPress={() => otvoriKarticu(kartica)} style={styles.card}>
-                  {otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id) ? (
                     <Image
                       source={{ uri: `${apiUrl}${memorija.parovi.find((par) => par.idSadrzaja === kartica.idSadrzaja)?.putanjaSlike ?? ''}` }}
-                      style={styles.image} resizeMode="contain"
+                      style={[styles.image, !(otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id)) && styles.hiddenImage]} resizeMode="contain"
+                      onLoad={() => setSpremneSlike((prethodne) => prethodne.includes(kartica.id) ? prethodne : [...prethodne, kartica.id])}
+                      onError={() => setGreska('Ne možemo učitati slike. Provjeri vezu sa serverom.')}
+                      accessible={otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id)}
                       accessibilityLabel={memorija.parovi.find((par) => par.idSadrzaja === kartica.idSadrzaja)?.alternativniTekst || 'Slika voća'}
                     />
-                  ) : <Text style={styles.question}>?</Text>}
+                  {!(otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id)) ? <Text style={styles.question}>?</Text>
+                    : !spremneSlike.includes(kartica.id) ? <ActivityIndicator color="#238a7b" /> : null}
                 </Pressable>
               </View>
             ))}
@@ -109,13 +137,15 @@ const styles = StyleSheet.create({
   title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#FFDAD0', borderRadius: 24, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#80575A', marginRight: 58 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
   content: { alignItems: 'center', paddingVertical: 24, paddingBottom: 48 },
+  info: { alignItems: 'center', width: '100%' },
   message: { fontFamily: 'Baloo2_400Regular', fontSize: 18, textAlign: 'center', color: '#285F56' },
   note: { fontFamily: 'Baloo2_400Regular', fontSize: 14, textAlign: 'center', color: '#476D65', marginVertical: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', width: '100%', maxWidth: 440, justifyContent: 'center' },
   cardSpace: { padding: 6 },
   card: { aspectRatio: 1, borderRadius: 22, backgroundColor: '#FFF3AE', borderWidth: 3, borderColor: '#F7C7B8', justifyContent: 'center', alignItems: 'center' },
   question: { fontSize: 42, fontFamily: 'Baloo2_700Bold', color: '#D28C48' },
-  image: { width: '82%', height: '82%' },
+  image: { position: 'absolute', width: '82%', height: '82%' },
+  hiddenImage: { opacity: 0 },
   success: { alignItems: 'center', marginBottom: 16 },
   retry: { marginTop: 18, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: '#FFF3AE' },
 });

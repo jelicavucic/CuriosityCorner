@@ -1,11 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 type PodaciOsmosmjerke = { idAktivnosti: number; mreza: string[][]; rijeci: string[] };
 type Polje = { red: number; kolona: number };
 type PronadjenaRijec = { id: number; rijec: string; polja: Polje[] };
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+// U browseru pokret koji počne na mreži služi igri, a ne pomjeranju stranice.
+const dodirMreze = Platform.OS === 'web' ? ({ touchAction: 'none' } as unknown as ViewStyle) : undefined;
 
 export default function OsmosmjerkaScreen() {
   const router = useRouter();
@@ -123,12 +125,12 @@ export default function OsmosmjerkaScreen() {
   return (
     <View style={styles.page}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={() => router.canGoBack() ? router.back() : router.replace('/categories')} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
         <Text style={styles.title}>Osmosmjerka</Text>
       </View>
       {ucitavanje ? <View style={styles.center}><ActivityIndicator size="large" color="#238a7b" /><Text style={styles.message}>Učitavamo mrežu...</Text></View> :
         greska ? <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Pokušaj ponovo</Text></Pressable></View> :
-        <ScrollView contentContainerStyle={styles.content} onScroll={izmjeriMrezu} scrollEventThrottle={16}>
+        <ScrollView contentContainerStyle={styles.content} onScroll={izmjeriMrezu} scrollEventThrottle={16} scrollEnabled={!pocetak}>
           <Text style={styles.message}>{uputstvo || 'Pronađi skrivene riječi u mreži slova.'}</Text>
           <Text style={styles.note}>Prevuci preko slova da odabereš riječ.</Text>
           <View
@@ -151,7 +153,7 @@ export default function OsmosmjerkaScreen() {
             }}
             onResponderRelease={() => void provjeriOdabir()}
             onResponderTerminate={() => { pocetakRef.current = null; krajRef.current = null; setPocetak(null); setKraj(null); }}
-            style={styles.grid}
+            style={[styles.grid, dodirMreze]}
           >
             {podaci?.mreza.map((red, redIndex) => (
               <View key={redIndex} style={styles.row}>
