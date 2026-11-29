@@ -894,3 +894,23 @@ DEALLOCATE PREPARE cc_schema;
 SET SQL_MODE=@OLD_SQL_MODE;
 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS;
 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS;
+
+
+-- Trajni ishod poteza za ponovljene mobilne zahtjeve.
+CREATE TABLE IF NOT EXISTS `curiosity_corner`.`potez_aktivnosti` (
+  IdPoteza BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  IdPokusajaAktivnosti BIGINT UNSIGNED NOT NULL,
+  IdZahtjeva CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  Vrsta VARCHAR(80) NOT NULL,
+  Sadrzaj TEXT NOT NULL,
+  JeTacno BOOLEAN NOT NULL,
+  DodijeljeniBodovi INT UNSIGNED NOT NULL,
+  OsvojeniBodovi INT UNSIGNED NOT NULL,
+  Zavrsena BOOLEAN NOT NULL,
+  PRIMARY KEY (IdPoteza),
+  UNIQUE KEY UQ_POTEZ_AKTIVNOSTI_ZAHTJEV (IdPokusajaAktivnosti, IdZahtjeva),
+  KEY IX_POTEZ_AKTIVNOSTI_REDOSLIJED (IdPokusajaAktivnosti, IdPoteza),
+  CONSTRAINT FK_POTEZ_AKTIVNOSTI_POKUSAJ FOREIGN KEY (IdPokusajaAktivnosti)
+    REFERENCES `curiosity_corner`.`pokusaj_aktivnosti` (IdPokusajaAktivnosti)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

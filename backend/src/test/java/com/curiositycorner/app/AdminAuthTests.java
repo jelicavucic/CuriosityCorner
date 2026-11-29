@@ -47,6 +47,8 @@ class AdminAuthTests {
 
         assertEquals(400, posalji("GET", "/api/kategorije/neispravan-id", null, null).statusCode());
         assertEquals(401, posalji("GET", "/api/admin/auth/me", null, null).statusCode());
+        assertEquals(401, posalji("GET", "/api/pokusaji-igre/30", null, null).statusCode());
+        assertEquals(401, posalji("GET", "/api/igraci/5/napredak", null, null).statusCode());
         assertEquals(401, posalji("GET", "/api/admin/aktivnosti/1/pitanje", null, null).statusCode());
         assertEquals(403, posalji("POST", "/api/kategorije", "{}", null).statusCode());
 
@@ -69,6 +71,8 @@ class AdminAuthTests {
         assertEquals(403, posalji("POST", "/api/kategorije", "{}", tokenPrijePrijave).statusCode());
 
         JsonNode tokenAdmina = token();
+        assertEquals(403, posalji("GET", "/api/pokusaji-aktivnosti/24", null, null).statusCode());
+        assertEquals(403, posalji("POST", "/api/pokusaji-igre", "{}", tokenAdmina).statusCode());
         assertEquals(400, posalji("POST", "/api/kategorije", "{}", tokenAdmina).statusCode());
         assertEquals(400, posalji("POST", "/api/admin/aktivnosti/pitanja", "{}", tokenAdmina).statusCode());
         assertEquals(400, posalji("PUT", "/api/admin/aktivnosti/pitanja/1", "{}", tokenAdmina).statusCode());
