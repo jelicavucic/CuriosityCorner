@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { dohvatiLokalniProfil, procitajMemoriju, sacuvajMemoriju, type LokalniProfil, type RezultatMemorije } from '../lib/lokalni-rezultati';
 
 type Kartica = { id: number; brojPara: number; idSadrzaja: number };
 type Par = { brojPara: number; idSadrzaja: number; putanjaSlike: string; alternativniTekst: string | null };
@@ -10,7 +11,8 @@ const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 export default function MemorijaScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { id, uputstvo } = useLocalSearchParams<{ id: string; uputstvo?: string }>();
+  const { id, uputstvo, bodovi } = useLocalSearchParams<{ id: string; uputstvo?: string; bodovi?: string }>();
+  const maksimalniBodovi = bodovi != null && /^\d+$/.test(bodovi) ? Number(bodovi) : null;
   const [memorija, setMemorija] = useState<Memorija | null>(null);
   const [ucitavanje, setUcitavanje] = useState(true);
   const [greska, setGreska] = useState<string | null>(null);
@@ -20,6 +22,26 @@ export default function MemorijaScreen() {
   const [spremneSlike, setSpremneSlike] = useState<number[]>([]);
   const [visinaSadrzaja, setVisinaSadrzaja] = useState(0);
   const [visinaUputstva, setVisinaUputstva] = useState(0);
+  const [profil, setProfil] = useState<LokalniProfil | null>(null);
+  const [profilUcitavanje, setProfilUcitavanje] = useState(true);
+  const [rezultat, setRezultat] = useState<RezultatMemorije | null>(null);
+  const [statusUpisa, setStatusUpisa] = useState('');
+  const pocetakIgre = useRef<number | null>(null);
+  const zavrsetakUpisan = useRef(false);
+
+  useEffect(() => {
+    let aktivan = true;
+    dohvatiLokalniProfil().then(async p => {
+      if (!aktivan) return;
+      setProfil(p);
+      if (p && apiUrl && id) {
+        const stari = await procitajMemoriju(p, apiUrl, id);
+        if (aktivan) setRezultat(stari);
+      }
+    }).catch(() => { if (aktivan) setStatusUpisa('Lokalni rezultat se nije mogao učitati.'); })
+      .finally(() => { if (aktivan) setProfilUcitavanje(false); });
+    return () => { aktivan = false; };
+  }, [id]);
 
   const ucitaj = useCallback(async (signal?: AbortSignal) => {
     setUcitavanje(true);
@@ -49,6 +71,8 @@ export default function MemorijaScreen() {
         setOtvorene([]);
         setPronadjeni([]);
         setPotezi(0);
+        pocetakIgre.current = null;
+        zavrsetakUpisan.current = false;
       }
     } catch {
       if (!signal?.aborted) setGreska('Ne možemo učitati memoriju. Provjeri vezu sa serverom.');
@@ -78,11 +102,25 @@ export default function MemorijaScreen() {
 
   const otvoriKarticu = (kartica: Kartica) => {
     if (otvorene.length >= 2 || otvorene.includes(kartica.id) || pronadjeni.includes(kartica.id)) return;
+    if (pocetakIgre.current === null) pocetakIgre.current = Date.now();
     if (otvorene.length === 1) setPotezi((broj) => broj + 1);
     setOtvorene((prethodne) => [...prethodne, kartica.id]);
   };
 
   const zavrseno = memorija !== null && memorija.kartice.length > 0 && pronadjeni.length === memorija.kartice.length;
+  useEffect(() => {
+    if (!zavrseno || profilUcitavanje || zavrsetakUpisan.current || pocetakIgre.current === null) return;
+    zavrsetakUpisan.current = true;
+    const trajanje = Math.max(0, Date.now() - pocetakIgre.current);
+    if (!profil || !apiUrl || !id) {
+      setStatusUpisa('Izaberi profil na početku da se rezultat sačuva na ovom uređaju.');
+      return;
+    }
+    setStatusUpisa('Čuvamo rezultat na ovom uređaju...');
+    void sacuvajMemoriju(profil, apiUrl, id, trajanje, maksimalniBodovi)
+      .then(r => { setRezultat(r); setStatusUpisa('Rezultat je sačuvan samo na ovom uređaju.'); })
+      .catch(() => setStatusUpisa('Rezultat nije sačuvan. Provjeri prostor i postavke uređaja.'));
+  }, [zavrseno, profilUcitavanje, profil, id, maksimalniBodovi]);
   // Ograničavamo broj kolona na male ekrane kako kartice ne bi bile preuske.
   const brojKolona = Math.min(memorija?.brojKolona ?? 2, Math.max(1, Math.floor((Math.min(width - 40, 440)) / 80)));
   const brojRedova = Math.ceil((memorija?.kartice.length ?? 0) / brojKolona);
@@ -104,7 +142,9 @@ export default function MemorijaScreen() {
           <View style={styles.info} onLayout={(event) => setVisinaUputstva(event.nativeEvent.layout.height)}>
           <Text style={styles.message}>{uputstvo || 'Pronađi parove istih slika.'}</Text>
           <Text style={styles.note}>Pronađeno parova: {pronadjeni.length / 2} / {memorija?.kartice.length ? memorija.kartice.length / 2 : 0} · Potezi: {potezi}</Text>
-          {zavrseno ? <View style={styles.success}><Text style={styles.message}>Bravo! Pronašla si sve parove!</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Igraj ponovo</Text></Pressable></View> : null}
+          {profil ? <Text style={styles.note}>Profil: {profil.ime} · probno na uređaju</Text> : null}
+          {rezultat ? <Text style={styles.note}>Najkraće vrijeme: {(rezultat.najboljiMs / 1000).toFixed(1)} s</Text> : null}
+          {zavrseno ? <View style={styles.success}><Text style={styles.message}>Bravo! Pronašla si sve parove!</Text>{rezultat && statusUpisa.startsWith('Rezultat je sačuvan') ? <Text style={styles.note}>Tvoje vrijeme: {(rezultat.vrijemeMs / 1000).toFixed(1)} s</Text> : null}{maksimalniBodovi != null ? <Text style={styles.note}>Bodovi: {maksimalniBodovi} / {maksimalniBodovi}</Text> : null}{statusUpisa ? <Text style={styles.note}>{statusUpisa}</Text> : null}<Pressable accessibilityRole="button" disabled={statusUpisa.startsWith('Čuvamo')} onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Igraj ponovo</Text></Pressable></View> : null}
           </View>
           <View style={[styles.grid, { width: sirinaMreze }]}>
             {memorija?.kartice.map((kartica, index) => (

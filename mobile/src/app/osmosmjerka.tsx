@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { dohvatiLokalniProfil, procitajOsmosmjerku, sacuvajOsmosmjerku, type LokalniProfil, type PokusajOsmosmjerke } from '../lib/lokalni-rezultati';
 
 type PodaciOsmosmjerke = { idAktivnosti: number; mreza: string[][]; rijeci: string[] };
 type Polje = { red: number; kolona: number };
@@ -8,10 +9,12 @@ type PronadjenaRijec = { id: number; rijec: string; polja: Polje[] };
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 // U browseru pokret koji počne na mreži služi igri, a ne pomjeranju stranice.
 const dodirMreze = Platform.OS === 'web' ? ({ touchAction: 'none' } as unknown as ViewStyle) : undefined;
+const noviPokusajId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export default function OsmosmjerkaScreen() {
   const router = useRouter();
-  const { id, uputstvo } = useLocalSearchParams<{ id: string; uputstvo?: string }>();
+  const { id, uputstvo, bodovi } = useLocalSearchParams<{ id: string; uputstvo?: string; bodovi?: string }>();
+  const maksimalniBodovi = bodovi != null && /^\d+$/.test(bodovi) ? Number(bodovi) : null;
   const [podaci, setPodaci] = useState<PodaciOsmosmjerke | null>(null);
   const [ucitavanje, setUcitavanje] = useState(true);
   const [greska, setGreska] = useState<string | null>(null);
@@ -20,11 +23,84 @@ export default function OsmosmjerkaScreen() {
   const [pronadjene, setPronadjene] = useState<PronadjenaRijec[]>([]);
   const [poruka, setPoruka] = useState('');
   const [provjerava, setProvjerava] = useState(false);
+  const [profil, setProfil] = useState<LokalniProfil | null>(null);
+  const [profilUcitavanje, setProfilUcitavanje] = useState(true);
+  const [prethodni, setPrethodni] = useState<PokusajOsmosmjerke[]>([]);
+  const [prikaziPrethodne, setPrikaziPrethodne] = useState(false);
+  const [idPokusaja, setIdPokusaja] = useState(noviPokusajId);
+  const [statusUpisa, setStatusUpisa] = useState('');
   const provjeravaRef = useRef(false);
   const pocetakRef = useRef<Polje | null>(null);
   const krajRef = useRef<Polje | null>(null);
-  const mrezaRef = useRef<View>(null);
+  const mrezaRef = useRef<ComponentRef<typeof View>>(null);
   const okvir = useRef({ x: 0, y: 0, sirina: 0 });
+
+  useEffect(() => {
+    let aktivan = true;
+    setProfilUcitavanje(true);
+    dohvatiLokalniProfil().then(async p => {
+      if (!aktivan) return;
+      setProfil(p);
+      if (p && apiUrl && id) {
+        const historija = await procitajOsmosmjerku(p, apiUrl, id);
+        // Stare verzije su bilježile prazno otvaranje kao 0/ukupno.
+        // Prikaži stvarno odigrane pokušaje bez brisanja sačuvanih podataka.
+        if (aktivan) setPrethodni(historija.filter(pokusaj => pokusaj.brojRijeci > 0).slice(-5).reverse());
+      }
+    }).catch(() => { if (aktivan) setStatusUpisa('Lokalni rezultat se nije mogao učitati.'); })
+      .finally(() => { if (aktivan) setProfilUcitavanje(false); });
+    return () => { aktivan = false; };
+  }, [id]);
+
+  const napraviRezultat = useCallback((): PokusajOsmosmjerke | null => {
+    if (!podaci || podaci.rijeci.length === 0) return null;
+    return {
+      id: idPokusaja,
+      brojRijeci: pronadjene.length,
+      ukupnoRijeci: podaci.rijeci.length,
+      bodovi: maksimalniBodovi == null ? null : Math.floor(maksimalniBodovi * pronadjene.length / podaci.rijeci.length),
+      zavrsen: pronadjene.length === podaci.rijeci.length,
+    };
+  }, [idPokusaja, podaci, pronadjene.length, maksimalniBodovi]);
+
+  useEffect(() => {
+    if (profilUcitavanje) return;
+    const rezultat = napraviRezultat();
+    if (!rezultat) return;
+    if (!profil || !apiUrl || !id) {
+      setStatusUpisa('Izaberi profil na početku da se rezultat sačuva na ovom uređaju.');
+      return;
+    }
+    if (rezultat.brojRijeci === 0) {
+      setStatusUpisa('Rezultat će se sačuvati kada pronađeš riječ.');
+      return;
+    }
+    let aktivan = true;
+    setStatusUpisa('Čuvamo rezultat na ovom uređaju...');
+    void sacuvajOsmosmjerku(profil, apiUrl, id, rezultat)
+      .then(() => { if (aktivan) setStatusUpisa('Rezultat je sačuvan samo na ovom uređaju.'); })
+      .catch(() => { if (aktivan) setStatusUpisa('Rezultat nije sačuvan. Provjeri prostor i postavke uređaja.'); });
+    return () => { aktivan = false; };
+  }, [napraviRezultat, profilUcitavanje, profil, id]);
+
+  const kreniIspocetka = async () => {
+    const rezultat = napraviRezultat();
+    if (!rezultat || !profil || !apiUrl || !id || provjeravaRef.current) return;
+    setStatusUpisa('Čuvamo rezultat na ovom uređaju...');
+    try {
+      if (rezultat.brojRijeci > 0) {
+        await sacuvajOsmosmjerku(profil, apiUrl, id, rezultat);
+        setPrethodni(stari => [rezultat, ...stari.filter(pokusaj => pokusaj.id !== rezultat.id)].slice(0, 5));
+      }
+      setPocetak(null);
+      setKraj(null);
+      setPronadjene([]);
+      setPoruka('');
+      setIdPokusaja(noviPokusajId());
+    } catch {
+      setStatusUpisa('Rezultat nije sačuvan. Provjeri prostor i postavke uređaja.');
+    }
+  };
 
   const izmjeriMrezu = () => {
     mrezaRef.current?.measureInWindow((x, y, sirina) => {
@@ -132,6 +208,15 @@ export default function OsmosmjerkaScreen() {
         greska ? <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Pokušaj ponovo</Text></Pressable></View> :
         <ScrollView contentContainerStyle={styles.content} onScroll={izmjeriMrezu} scrollEventThrottle={16} scrollEnabled={!pocetak}>
           <Text style={styles.message}>{uputstvo || 'Pronađi skrivene riječi u mreži slova.'}</Text>
+          {profil ? <Text style={styles.note}>Profil: {profil.ime} · probno na uređaju</Text> : null}
+          {prethodni.length > 0 ? <View>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: prikaziPrethodne }} onPress={() => setPrikaziPrethodne(prikaz => !prikaz)}>
+              <Text style={styles.note}>{prikaziPrethodne ? 'Sakrij prethodne pokušaje' : 'Prikaži prethodne pokušaje'}</Text>
+            </Pressable>
+            {prikaziPrethodne ? prethodni.map((pokusaj, index) => (
+              <Text key={pokusaj.id} style={styles.note}>{index + 1}. {pokusaj.brojRijeci} / {pokusaj.ukupnoRijeci} riječi ({Math.floor(100 * pokusaj.brojRijeci / pokusaj.ukupnoRijeci)}%)</Text>
+            )) : null}
+          </View> : null}
           <Text style={styles.note}>Prevuci preko slova da odabereš riječ.</Text>
           <View
             ref={mrezaRef}
@@ -170,7 +255,12 @@ export default function OsmosmjerkaScreen() {
             const pronadjena = pronadjene.filter((r) => r.rijec === rijec).length >= redniPonavljanja;
             return <Text key={index} style={styles.message}>{pronadjena ? '✓ ' : '○ '}{rijec}</Text>;
           })}
+          {podaci && podaci.rijeci.length > 0 && maksimalniBodovi != null ? (
+            <Text style={styles.note}>Probni bodovi: {Math.floor(maksimalniBodovi * pronadjene.length / podaci.rijeci.length)} / {maksimalniBodovi}</Text>
+          ) : null}
+          {statusUpisa ? <Text style={styles.note}>{statusUpisa}</Text> : null}
           {podaci && podaci.rijeci.length > 0 && pronadjene.length === podaci.rijeci.length ? <Text style={styles.wordsTitle}>Bravo! Pronašla si sve riječi!</Text> : null}
+          <Pressable accessibilityRole="button" disabled={!profil || provjerava || statusUpisa.startsWith('Čuvamo')} onPress={() => void kreniIspocetka()} style={styles.retry}><Text style={styles.message}>Kreni ispočetka</Text></Pressable>
         </ScrollView>}
     </View>
   );

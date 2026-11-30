@@ -3,6 +3,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
+import { odaberiLokalniProfil } from '../lib/lokalni-rezultati';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 
@@ -178,7 +179,7 @@ export default function LoginScreen() {
     }
   };
 
-  const kliknutoNaProfil = (index: number) => {
+  const kliknutoNaProfil = async (index: number) => {
     const profil = profiles[index];
 
     if (!profil) {
@@ -193,7 +194,13 @@ export default function LoginScreen() {
       return;
     }
 
-    router.push('/categories');
+    try {
+      await odaberiLokalniProfil(index, profil.name);
+      setProfilesError(null);
+      router.push('/categories');
+    } catch {
+      setProfilesError('Izabrani profil se nije mogao sačuvati na uređaju.');
+    }
   };
 
   return (
@@ -253,7 +260,7 @@ export default function LoginScreen() {
                   },
                 ]}
                 disabled={!profilesReady}
-                onPress={() => kliknutoNaProfil(index)}
+                onPress={() => void kliknutoNaProfil(index)}
               >
                 {profil ? (
                   <>
