@@ -19,6 +19,9 @@ type Sadrzaj = {
 
 type ProvjeraResponse = { tacan: boolean };
 type OdabraniPar = { lijeviId: number; desniId: number };
+type Veza = OdabraniPar & { boja: string };
+
+const BOJE_PAROVA = ['#7048E8', '#1677D2', '#E87516', '#087F8C', '#C23B83', '#557A16', '#B33A3A', '#5946A8'];
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
@@ -40,7 +43,7 @@ export default function SpajanjeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [izabraniLijevi, setIzabraniLijevi] = useState<number | null>(null);
   const [izabraniDesni, setIzabraniDesni] = useState<number | null>(null);
-  const [spojeni, setSpojeni] = useState<number[]>([]);
+  const [spojeni, setSpojeni] = useState<Veza[]>([]);
   const [provjeraUToku, setProvjeraUToku] = useState(false);
   const [povratnaInfo, setPovratnaInfo] = useState<string | null>(null);
   const [greskaPoteza, setGreskaPoteza] = useState<string | null>(null);
@@ -55,6 +58,7 @@ export default function SpajanjeScreen() {
 
     setLoading(true);
     setError(null);
+    pendingPair.current = null;
     try {
       const podaci = await apiGet<SpajanjeRaspored>(`/api/aktivnosti/${activityId}/spajanje`);
       if (!Array.isArray(podaci.lijevo) || !Array.isArray(podaci.desno)) {
@@ -101,7 +105,10 @@ export default function SpajanjeScreen() {
         },
       );
       if (rezultat.tacan) {
-        setSpojeni((trenutni) => [...trenutni, par.lijeviId]);
+        setSpojeni((trenutni) => [...trenutni, {
+          ...par,
+          boja: bojaZaLijevi(par.lijeviId),
+        }]);
         setIzabraniLijevi(null);
         setIzabraniDesni(null);
         setPovratnaInfo('Tačno! Pronašli ste par.');
@@ -119,24 +126,38 @@ export default function SpajanjeScreen() {
     } finally {
       setProvjeraUToku(false);
     }
-  }, [activityId]);
+  }, [activityId, raspored]);
 
   useEffect(() => {
-    if (izabraniLijevi !== null && izabraniDesni !== null && !provjeraUToku) {
+    if (izabraniLijevi !== null && izabraniDesni !== null && !provjeraUToku && pendingPair.current === null) {
       void provjeriPar({ lijeviId: izabraniLijevi, desniId: izabraniDesni });
     }
   }, [izabraniLijevi, izabraniDesni, provjeraUToku, provjeriPar]);
 
+  const bojaZaLijevi = (id: number) => {
+    const redniBroj = raspored?.lijevo.indexOf(id) ?? 0;
+    return BOJE_PAROVA[(redniBroj < 0 ? 0 : redniBroj) % BOJE_PAROVA.length];
+  };
+
+  const ukloniVezu = (veza: Veza) => {
+    setSpojeni((trenutni) => trenutni.filter((stavka) => stavka.lijeviId !== veza.lijeviId));
+    setPovratnaInfo('Veza je uklonjena. Možete ponovo pokušati ovaj par.');
+  };
+
   const izaberiLijevi = (id: number) => {
-    if (provjeraUToku || spojeni.includes(id)) return;
+    if (provjeraUToku || greskaPoteza) return;
+    const veza = spojeni.find((stavka) => stavka.lijeviId === id);
+    if (veza) return ukloniVezu(veza);
     setPovratnaInfo(null);
-    setIzabraniLijevi(id);
+    setIzabraniLijevi((trenutni) => trenutni === id ? null : id);
   };
 
   const izaberiDesni = (id: number) => {
-    if (provjeraUToku) return;
+    if (provjeraUToku || greskaPoteza) return;
+    const veza = spojeni.find((stavka) => stavka.desniId === id);
+    if (veza) return ukloniVezu(veza);
     setPovratnaInfo(null);
-    setIzabraniDesni(id);
+    setIzabraniDesni((trenutni) => trenutni === id ? null : id);
   };
 
   if (loading) return <LoadingState message="Učitavanje igre spajanja…" />;
@@ -147,28 +168,35 @@ export default function SpajanjeScreen() {
 
   const prikaziStavku = (id: number, strana: 'lijevo' | 'desno') => {
     const sadrzaj = sadrzaji[id];
+    const veza = spojeni.find((stavka) => strana === 'lijevo'
+      ? stavka.lijeviId === id : stavka.desniId === id);
+    const privremenaVeza = pendingPair.current && (strana === 'lijevo'
+      ? pendingPair.current.lijeviId === id : pendingPair.current.desniId === id);
     const odabran = strana === 'lijevo' ? izabraniLijevi === id : izabraniDesni === id;
-    const rijesen = strana === 'lijevo' && spojeni.includes(id);
+    const boja = veza?.boja ?? ((odabran || privremenaVeza)
+      ? bojaZaLijevi(pendingPair.current?.lijeviId ?? izabraniLijevi ?? id) : undefined);
+    const slika = punaPutanjaSlike(sadrzaj?.putanjaSlike ?? null);
     const onPress = () => (strana === 'lijevo' ? izaberiLijevi(id) : izaberiDesni(id));
 
     return (
       <TouchableOpacity
         key={`${strana}-${id}`}
-        style={[styles.tile, odabran && styles.tileSelected, rijesen && styles.tileMatched]}
+        style={[styles.tile, odabran && styles.tileSelected, veza && styles.tileMatched,
+          boja ? { borderColor: boja } : null]}
         onPress={onPress}
-        disabled={provjeraUToku || rijesen}
+        disabled={provjeraUToku || Boolean(greskaPoteza)}
         accessibilityRole="button"
-        accessibilityState={{ selected: odabran, disabled: provjeraUToku || rijesen }}
+        accessibilityState={{ selected: odabran || Boolean(veza), disabled: provjeraUToku || Boolean(greskaPoteza) }}
       >
-        {sadrzaj?.putanjaSlike && punaPutanjaSlike(sadrzaj.putanjaSlike) ? (
+        {sadrzaj?.putanjaSlike && slika ? (
           <Image
-            source={{ uri: punaPutanjaSlike(sadrzaj.putanjaSlike)! }}
+            source={{ uri: slika }}
             style={styles.image}
             resizeMode="contain"
             accessibilityLabel={sadrzaj.alternativniTekst ?? sadrzaj.tekst ?? 'Sadržaj para'}
           />
         ) : null}
-        {sadrzaj?.tekst ? <Text style={styles.tileText}>{sadrzaj.tekst}</Text> : null}
+        {!sadrzaj?.putanjaSlike && sadrzaj?.tekst ? <Text style={styles.tileText}>{sadrzaj.tekst}</Text> : null}
         {!sadrzaj?.tekst && !sadrzaj?.putanjaSlike ? (
           <Text style={styles.tileText}>Sadržaj {id}</Text>
         ) : null}
@@ -231,35 +259,36 @@ const styles = StyleSheet.create({
   columns: {
     flexDirection: 'row',
     width: '100%',
-    maxWidth: 700,
-    gap: 12,
+    maxWidth: 860,
+    justifyContent: 'center',
+    gap: 20,
+    alignSelf: 'center',
+    paddingHorizontal: 4,
   },
   column: {
-    flex: 1,
-    gap: 12,
+    width: '44%',
+    maxWidth: 290,
+    gap: 16,
   },
   tile: {
-    minHeight: 100,
+    height: 96,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 12,
     backgroundColor: '#F2F58C',
-    borderWidth: 4,
+    borderWidth: 3,
     borderColor: '#FCD0C5',
     borderRadius: 18,
   },
   tileSelected: {
-    borderColor: '#F27C8D',
     backgroundColor: '#FFF6B0',
   },
   tileMatched: {
-    borderColor: '#55B89D',
     backgroundColor: '#D8F5E8',
-    opacity: 0.7,
   },
   image: {
     width: '100%',
-    height: 84,
+    height: 68,
   },
   tileText: {
     color: '#F27C8D',
