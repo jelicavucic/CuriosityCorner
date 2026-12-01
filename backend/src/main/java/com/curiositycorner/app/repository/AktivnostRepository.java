@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AktivnostRepository extends JpaRepository<Aktivnost, Long> {
+    java.util.List<Aktivnost> findByNivoIdOrderByRedniBrojAsc(Long idNivoa);
+
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Aktivnost a where a.id = :id")
     java.util.Optional<Aktivnost> pronadjiZaIzmjenu(@Param("id") Long id);

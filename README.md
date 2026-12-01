@@ -44,6 +44,7 @@ set "DB_PASSWORD=ovdje_upisati_mysql_lozinku"
 mvnw.cmd spring-boot:run
 ```
 Backend je dostupan na `http://localhost:8080`. Ako ga ponovo pokrećeš u novom CMD prozoru, ponovo postavi podatke za bazu.
+Za MySQL na drugoj adresi ili portu možeš postaviti `DB_URL` na odgovarajući JDBC URL.
 
 ### Admin frontend
 
@@ -68,6 +69,8 @@ cd mobile
 npm install
 npm start
 ```
+
+Za učitavanje kategorija i avatara na fizičkom telefonu postavi `EXPO_PUBLIC_API_URL=http://<Wi-Fi-IP-računara>:8080` u `mobile/.env.local` i restartuj Expo. Telefon i računar treba da budu na istoj mreži. Ako Expo web i backend pokrećeš na istom računaru, za kategorije možeš koristiti `http://localhost:8080`.
 Za web verziju: `npm run web`. Zaustavljanje: `Ctrl + C`.
 
 ## Opcionalne postavke razvojnih alata

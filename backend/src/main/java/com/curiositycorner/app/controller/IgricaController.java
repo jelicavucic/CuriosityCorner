@@ -20,6 +20,7 @@ public class IgricaController {
         this.igricaService = igricaService;
     }
 
+    @CrossOrigin
     @GetMapping
     public List<IgricaResponse> pronadjiSve() {
         return igricaService.pronadjiSve();
