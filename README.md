@@ -18,20 +18,6 @@ U MySQL Workbenchu za novu bazu redom izvršiti:
 1. `database/schema.sql`
 2. `database/seed.sql`
 
-Za postojeću lokalnu bazu pokrenuti isti redoslijed. `schema.sql` dodaje nedostajuće veze za avatare i grupe razvrstavanja te čini staro polje `recenzija.IdIgraca` opcionalnim ako postoji. `seed.sql` usklađuje potkategorije Matematike i upisuje probnu osmosmjerku, sadržaje, avatare i recenziju bez dupliranja pri ponovnom pokretanju. Slike probnih avatara dolaze uz backend.
-
-Za prijenos postojećeg lokalnog administratora postavi sljedeće vrijednosti u istoj MySQL konekciji prije izvršavanja `seed.sql`. Vrijednosti uzmi iz svog reda u tabeli `administrator`. SQL s popunjenim vrijednostima čuvaj lokalno. Seed dodaje i probni odgovor na recenziju pod tim nalogom.
-
-```sql
-SET @cc_admin_korisnicko_ime = 'korisnicko_ime';
-SET @cc_admin_ime = 'Ime administratora';
-SET @cc_admin_email = 'admin@example.invalid';
-SET @cc_admin_bcrypt = '<postojeći BCrypt iz LozinkaHash>';
-```
-
-Za prijenos postojećih sadržaja, avatara, recenzija i odgovora na drugi računar koristi **Server → Data Export** u MySQL Workbenchu. Izvezi razvojnu bazu `curiosity_corner` kao **Dump Structure and Data**, pa je uvezi na drugom računaru kroz **Server → Data Import**. Uz izvoz kopiraj i fajlove iz `%USERPROFILE%\.curiositycorner\fajlovi` u isti folder ispod korisničkog profila na drugom računaru. Ako je postavljen `curiositycorner.fajlovi.direktorijum`, koristi taj folder. Zadrži izvorne nazive fajlova jer ih baza koristi u URL-ovima.
-
-U MySQL Workbenchu uključiti **Query → Stop Script Execution On Errors** prije pokretanja. Ako unos podataka prijavi grešku, izvršiti `ROLLBACK;` u istoj konekciji i prekinuti pokušaj.
 
 ### Backend
 
@@ -73,20 +59,9 @@ npm start
 Za učitavanje kategorija i avatara na fizičkom telefonu postavi `EXPO_PUBLIC_API_URL=http://<Wi-Fi-IP-računara>:8080` u `mobile/.env.local` i restartuj Expo. Telefon i računar treba da budu na istoj mreži. Ako Expo web i backend pokrećeš na istom računaru, za kategorije možeš koristiti `http://localhost:8080`.
 Za web verziju: `npm run web`. Zaustavljanje: `Ctrl + C`.
 
-## Opcionalne postavke razvojnih alata
-
-Foldere `.claude` i `.vscode` možeš obrisati. Pokretanje projekta ne zavisi od njih.
-
-- `.claude` uključuje Expo plugin za Claude Code.
-- `.vscode` sadrži preporučene ekstenzije i postavke za automatske ispravke, organiziranje importa i sortiranje članova pri spremanju.
-
-Git prati oba foldera. Ako commitaš i pošalješ brisanje u zajednički repozitorij, uklonit ćeš te postavke i za ostale saradnike koji preuzmu promjenu.
-
 ## API
 
-Osnovna adresa API-ja je `http://localhost:8080`.
-
-### Katalog i sadržaji
+Osnovna adresa je `http://localhost:8080`. [Primjeri zahtjeva za mobilnu aplikaciju](docs/MOBILNA-API.md)
 
 | Metoda | Putanja |
 | --- | --- |
@@ -102,6 +77,7 @@ Osnovna adresa API-ja je `http://localhost:8080`.
 | DELETE | `/api/igrice/{id}` |
 | GET | `/api/nivoi` |
 | GET | `/api/nivoi/{id}` |
+| GET | `/api/nivoi/{idNivoa}/aktivnosti` |
 | POST | `/api/nivoi` |
 | PUT | `/api/nivoi/{id}` |
 | DELETE | `/api/nivoi/{id}` |
@@ -121,25 +97,22 @@ Osnovna adresa API-ja je `http://localhost:8080`.
 | POST | `/api/avatari` |
 | PUT | `/api/avatari/{id}` |
 | DELETE | `/api/avatari/{id}` |
-
-`GET /api/avatari` prihvata opcionalni parametar `aktivan=true` ili `aktivan=false`.
-
-### Igranje aktivnosti
-
-| Metoda | Putanja |
-| --- | --- |
 | GET | `/api/aktivnosti/{id}/memorija` |
 | GET | `/api/aktivnosti/{id}/spajanje` |
 | POST | `/api/aktivnosti/{id}/spajanje/provjera` |
 | GET | `/api/aktivnosti/{id}/razvrstavanje` |
 | POST | `/api/aktivnosti/{id}/razvrstavanje/provjera` |
-
-Za igre sa statusom `AKTIVNA`, mobilna aplikacija poziva `GET /api/aktivnosti/{id}/spajanje` pri otvaranju aktivnosti. Odgovor sadrži liste ID-eva `lijevo` i `desno`. Za provjeru odabranog para šalje `idLijevogSadrzaja` i `idDesnogSadrzaja` na `POST /api/aktivnosti/{id}/spajanje/provjera` i dobija polje `tacan`. Provjera trenutno ne bilježi pokušaje ni bodove. [Primjeri za mobilnu aplikaciju](docs/MOBILNA-API.md#spajanje)
-
-### Administracija aktivnosti
-
-| Metoda | Putanja |
-| --- | --- |
+| GET | `/api/igraci/{id}/napredak` |
+| GET | `/api/igraci/{id}/pokusaji-igre` |
+| GET | `/api/pokusaji-aktivnosti/{id}` |
+| GET | `/api/pokusaji-aktivnosti/{id}/pitanje` |
+| POST | `/api/pokusaji-aktivnosti/{id}/odgovori` |
+| POST | `/api/pokusaji-igre` |
+| GET | `/api/pokusaji-igre/{id}` |
+| POST | `/api/pokusaji-igre/{id}/pokusaji-aktivnosti` |
+| POST | `/api/pokusaji-igre/{id}/zavrsetak` |
+| POST | `/api/pokusaji-igre/{id}/prekid` |
+| POST | `/api/registracija` |
 | GET | `/api/admin/aktivnosti/{id}/memorija` |
 | PUT | `/api/admin/aktivnosti/{id}/memorija` |
 | POST | `/api/admin/aktivnosti/memorije` |
@@ -169,17 +142,6 @@ Za igre sa statusom `AKTIVNA`, mobilna aplikacija poziva `GET /api/aktivnosti/{i
 | PUT | `/api/admin/aktivnosti/{id}/osmosmjerka` |
 | POST | `/api/admin/aktivnosti/osmosmjerke` |
 | PUT | `/api/admin/aktivnosti/osmosmjerke/{id}` |
-
-`GET /api/admin/aktivnosti/{id}/spajanje/pregled` vraća lijevu i desnu listu ID-eva sadržaja za pregled. Kad je uključen nasumičan raspored, desna lista se promiješa pri svakom pozivu.
-
-Administratorske rute `/api/admin/aktivnosti/spajanja` i `/api/admin/aktivnosti/pitanja` služe za dodavanje i uređivanje. Osnovni podaci aktivnosti, konfiguracija i direktno uneseni tekst čuvaju se u jednoj transakciji.
-
-### Administratorska prijava i recenzije
-
-Rute pod `/api/admin/` i izmjene kataloga traže administratorsku sesiju. `GET /api/admin/auth/csrf` i `POST /api/admin/auth/login` dostupni su prije prijave. Za prijavu i zaštićene zahtjeve koji mijenjaju podatke potreban je CSRF token.
-
-| Metoda | Putanja |
-| --- | --- |
 | GET | `/api/admin/auth/csrf` |
 | POST | `/api/admin/auth/login` |
 | GET | `/api/admin/auth/me` |
@@ -187,14 +149,9 @@ Rute pod `/api/admin/` i izmjene kataloga traže administratorsku sesiju. `GET /
 | GET | `/api/admin/recenzije` |
 | PUT | `/api/admin/recenzije/{id}/odgovor` |
 | DELETE | `/api/admin/recenzije/{id}/odgovor` |
-
-### Fajlovi
-
-| Metoda | Putanja | Namjena |
-| --- | --- | --- |
-| POST | `/api/admin/fajlovi` | Slanje slike kao `multipart/form-data` u polju `slika` |
-| POST | `/api/admin/fajlovi/audio` | Slanje audiozapisa kao `multipart/form-data` u polju `audio` |
-| GET | `/api/fajlovi/{naziv}` | Preuzimanje fajla po nazivu |
+| POST | `/api/admin/fajlovi` |
+| POST | `/api/admin/fajlovi/audio` |
+| GET | `/api/fajlovi/{naziv}` |
 
 ## Podjela rada
 

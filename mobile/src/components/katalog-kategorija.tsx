@@ -204,7 +204,7 @@ export function KatalogKategorija() {
         if (!odgovor.ok) throw new Error(`HTTP ${odgovor.status}`);
         const lista: Igrica[] = await odgovor.json();
         if (!controller.signal.aborted) {
-          setIgrice(lista.filter((igrica) => igrica.idKategorije === idKategorije));
+          setIgrice(lista.filter((igrica) => igrica.idKategorije === idKategorije && igrica.status === 'AKTIVNA'));
         }
       } catch {
         if (!controller.signal.aborted) setGreskaIgrica(true);
