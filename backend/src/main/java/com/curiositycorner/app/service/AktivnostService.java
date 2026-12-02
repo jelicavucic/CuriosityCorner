@@ -32,6 +32,13 @@ public class AktivnostService {
     }
 
     @Transactional(readOnly = true)
+    public List<AktivnostResponse> pronadjiPoNivou(Long idNivoa) {
+        pronadjiNivo(idNivoa);
+        return repository.findByNivoIdOrderByRedniBrojAsc(idNivoa)
+                .stream().map(this::uResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
     public AktivnostResponse pronadjiPoId(Long id) {
         return uResponse(pronadjiEntitet(id));
     }
