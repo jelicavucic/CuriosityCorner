@@ -1,7 +1,9 @@
 package com.curiositycorner.app.controller;
 
+import com.curiositycorner.app.dto.aktivnost.AktivnostResponse;
 import com.curiositycorner.app.dto.nivo.NivoRequest;
 import com.curiositycorner.app.dto.nivo.NivoResponse;
+import com.curiositycorner.app.service.AktivnostService;
 import com.curiositycorner.app.service.NivoService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -15,9 +17,11 @@ import java.util.List;
 public class NivoController {
 
     private final NivoService nivoService;
+    private final AktivnostService aktivnostService;
 
-    public NivoController(NivoService nivoService) {
+    public NivoController(NivoService nivoService, AktivnostService aktivnostService) {
         this.nivoService = nivoService;
+        this.aktivnostService = aktivnostService;
     }
 
     @GetMapping
@@ -28,6 +32,12 @@ public class NivoController {
     @GetMapping("/{id}")
     public NivoResponse pronadjiPoId(@PathVariable Long id) {
         return nivoService.pronadjiPoId(id);
+    }
+
+    @CrossOrigin
+    @GetMapping("/{idNivoa}/aktivnosti")
+    public List<AktivnostResponse> pronadjiAktivnosti(@PathVariable Long idNivoa) {
+        return aktivnostService.pronadjiPoNivou(idNivoa);
     }
 
     @PostMapping

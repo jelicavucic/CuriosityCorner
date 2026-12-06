@@ -1,7 +1,9 @@
 package com.curiositycorner.app;
 
+import com.curiositycorner.app.dto.kategorija.KategorijaResponse;
 import com.curiositycorner.app.entity.Administrator;
 import com.curiositycorner.app.repository.AdministratorRepository;
+import com.curiositycorner.app.service.KategorijaService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +18,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,9 +38,34 @@ class AdminAuthTests {
     @MockitoBean
     private AdministratorRepository administratori;
 
+    @MockitoBean
+    private KategorijaService kategorije;
+
     private final CookieManager cookies = new CookieManager();
     private final HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
     private final JsonMapper json = JsonMapper.builder().build();
+
+    @Test
+    void mobilniWebMozeUcitatiHijerarhijuKategorijaBezPrijave() throws Exception {
+        when(kategorije.pronadjiSve()).thenReturn(List.of(
+                new KategorijaResponse(12L, "Matematika", null, null),
+                new KategorijaResponse(35L, "Geometrija", "Zadaci o oblicima", 12L)));
+
+        var zahtjev = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/kategorije"))
+                .header("Origin", "http://localhost:8081")
+                .GET()
+                .build();
+        var odgovor = client.send(zahtjev, HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, odgovor.statusCode(), odgovor.body());
+        assertEquals("*", odgovor.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+        JsonNode lista = json.readTree(odgovor.body());
+        assertEquals(12L, lista.get(0).get("id").asLong());
+        assertTrue(lista.get(0).get("idNadkategorije").isNull());
+        assertEquals("Geometrija", lista.get(1).get("naziv").asText());
+        assertEquals("Zadaci o oblicima", lista.get(1).get("opis").asText());
+        assertEquals(12L, lista.get(1).get("idNadkategorije").asLong());
+    }
 
     @Test
     void zahtijevaAdminSesijuITokenZaIzmjene() throws Exception {
@@ -47,6 +75,8 @@ class AdminAuthTests {
 
         assertEquals(400, posalji("GET", "/api/kategorije/neispravan-id", null, null).statusCode());
         assertEquals(401, posalji("GET", "/api/admin/auth/me", null, null).statusCode());
+        assertEquals(401, posalji("GET", "/api/pokusaji-igre/30", null, null).statusCode());
+        assertEquals(401, posalji("GET", "/api/igraci/5/napredak", null, null).statusCode());
         assertEquals(401, posalji("GET", "/api/admin/aktivnosti/1/pitanje", null, null).statusCode());
         assertEquals(403, posalji("POST", "/api/kategorije", "{}", null).statusCode());
 
@@ -69,6 +99,8 @@ class AdminAuthTests {
         assertEquals(403, posalji("POST", "/api/kategorije", "{}", tokenPrijePrijave).statusCode());
 
         JsonNode tokenAdmina = token();
+        assertEquals(403, posalji("GET", "/api/pokusaji-aktivnosti/24", null, null).statusCode());
+        assertEquals(403, posalji("POST", "/api/pokusaji-igre", "{}", tokenAdmina).statusCode());
         assertEquals(400, posalji("POST", "/api/kategorije", "{}", tokenAdmina).statusCode());
         assertEquals(400, posalji("POST", "/api/admin/aktivnosti/pitanja", "{}", tokenAdmina).statusCode());
         assertEquals(400, posalji("PUT", "/api/admin/aktivnosti/pitanja/1", "{}", tokenAdmina).statusCode());

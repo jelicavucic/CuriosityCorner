@@ -160,7 +160,9 @@ export function NovaIgrica({
         naziv,
         idKategorije: Number(podaci.get('idKategorije')),
         opis: String(podaci.get('opis')).trim() || null,
-        status: igricaZaUredjivanje?.status ?? 'NACRT',
+        status: podaci.has('aktivna') ? 'AKTIVNA'
+          : igricaZaUredjivanje?.status === 'AKTIVNA' ? 'NEAKTIVNA'
+            : igricaZaUredjivanje?.status ?? 'NACRT',
         minimalniUzrast,
         maksimalniUzrast,
       });
@@ -214,6 +216,10 @@ export function NovaIgrica({
       <label>Opis (opcionalno)
         <textarea name="opis" defaultValue={igricaZaUredjivanje?.opis ?? ''} rows={3} maxLength={2000} />
       </label>
+      <label className="igrica-aktivna">
+        <input name="aktivna" type="checkbox" defaultChecked={igricaZaUredjivanje?.status === 'AKTIVNA'} />
+        Aktivna
+      </label>
       <div className="uzrasti">
         <div>
           <label>Minimalni uzrast
@@ -230,7 +236,7 @@ export function NovaIgrica({
       <div className="nova-igrica-akcije">
         <button type="button" className="secondary" disabled={salje} onClick={() => dijalog.current?.close()}>Otkaži</button>
         <button type="submit" className="primary" disabled={salje || !kategorije?.length}>
-          {salje ? 'Čuvanje…' : igricaZaUredjivanje ? 'Sačuvaj izmjene' : 'Sačuvaj nacrt'}
+          {salje ? 'Čuvanje…' : igricaZaUredjivanje ? 'Sačuvaj izmjene' : 'Sačuvaj igricu'}
         </button>
       </div>
     </form>
