@@ -98,6 +98,18 @@ Rute za korisničku prijavu, profile djece, pokušaje i poteze dio su [Dogovora]
 
 4. Backend provjerava potez i čuva rezultat. Ekran iz odgovora prikaže ishod. Za završetak nivoa planiran je `POST /api/pokusaji-igre/{id}/zavrsetak`.
 
+### Pitanje
+
+Za aktivnost tipa `pitanje`, `GET /api/aktivnosti/{id}/pitanje` vraća `idAktivnosti`, `idSadrzaja` pitanja i ponuđene odgovore sa ID-jem sadržaja. Javni odgovor namjerno ne sadrži oznaku tačnog odgovora. Učitajte tekst i/ili sliku pitanja i odgovora preko `GET /api/sadrzaji/{id}`.
+
+Provjera pojedinačnog izbora koristi `POST /api/aktivnosti/{id}/pitanje/provjera`:
+
+```json
+{"idIzabranogOdgovora":7}
+```
+
+Odgovor sadrži `tacan` i opcionalno objašnjenje. Ova ruta trenutno provjerava izbor, ali ne čuva pokušaj ni bodove. Za trajno čuvanje koristiće se ugovor `/api/pokusaji-aktivnosti/{id}/odgovori` kada bude dostupan.
+
 ### Spajanje
 
 Za konfigurirano Spajanje u igrici sa statusom `AKTIVNA` već se mogu koristiti ove rute. `{id}` je ID aktivnosti.

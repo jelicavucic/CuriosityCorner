@@ -126,12 +126,16 @@ Osnovna adresa API-ja je `http://localhost:8080`.
 | Metoda | Putanja |
 | --- | --- |
 | GET | `/api/aktivnosti/{id}/memorija` |
+| GET | `/api/aktivnosti/{id}/pitanje` |
+| POST | `/api/aktivnosti/{id}/pitanje/provjera` |
 | GET | `/api/aktivnosti/{id}/spajanje` |
 | POST | `/api/aktivnosti/{id}/spajanje/provjera` |
 | GET | `/api/aktivnosti/{id}/razvrstavanje` |
 | POST | `/api/aktivnosti/{id}/razvrstavanje/provjera` |
 
 Za igre sa statusom `AKTIVNA`, mobilna aplikacija poziva `GET /api/aktivnosti/{id}/spajanje` pri otvaranju aktivnosti. Odgovor sadrži liste ID-eva `lijevo` i `desno`. Za provjeru odabranog para šalje `idLijevogSadrzaja` i `idDesnogSadrzaja` na `POST /api/aktivnosti/{id}/spajanje/provjera` i dobija polje `tacan`. Provjera trenutno ne bilježi pokušaje ni bodove. [Primjeri za mobilnu aplikaciju](docs/MOBILNA-API.md#spajanje)
+
+Za pitanje, mobilna aplikacija poziva `GET /api/aktivnosti/{id}/pitanje`. Odgovor sadrži ID pitanja i ponuđene odgovore bez oznake tačnog odgovora. Provjera šalje `{"idIzabranogOdgovora": 7}` na `POST /api/aktivnosti/{id}/pitanje/provjera`, koji vraća `tacan` i opcionalno objašnjenje. Ova privremena provjera ne bilježi pokušaje ni bodove.
 
 ### Administracija aktivnosti
 
