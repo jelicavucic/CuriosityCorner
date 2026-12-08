@@ -135,6 +135,18 @@ Za ponovljeni mrežni zahtjev koristi isti UUID i istu listu ID-jeva. Ne upisuju
 
 Mobilna aplikacija još ne šalje ove zahtjeve: potrebna je stvarna korisnička prijava i povezivanje odabranog profila sa serverskim identitetom. Rezultati prikazani u aplikaciji su i dalje probni i ne čuvaju se.
 
+### Pitanje
+
+Za aktivnost tipa `pitanje`, `GET /api/aktivnosti/{id}/pitanje` vraća `idAktivnosti`, `idSadrzaja` pitanja i ponuđene odgovore sa ID-jem sadržaja. Javni odgovor namjerno ne sadrži oznaku tačnog odgovora. Učitajte tekst i/ili sliku pitanja i odgovora preko `GET /api/sadrzaji/{id}`.
+
+Provjera pojedinačnog izbora koristi `POST /api/aktivnosti/{id}/pitanje/provjera`:
+
+```json
+{"idIzabranogOdgovora":7}
+```
+
+Odgovor sadrži `tacan` i opcionalno objašnjenje. Ova ruta trenutno provjerava izbor, ali ne čuva pokušaj ni bodove. Za trajno čuvanje koristiće se ugovor `/api/pokusaji-aktivnosti/{id}/odgovori` kada bude dostupan.
+
 ### Spajanje
 
 Za konfigurirano Spajanje u igrici sa statusom `AKTIVNA` već se mogu koristiti ove rute. `{id}` je ID aktivnosti.
@@ -158,6 +170,33 @@ Prikažite bajku kao slikovnicu. Na prvoj stranici prikažite naslov i naslovnu 
 Tekst iz bajke podijelite na stranice po odlomcima, a duže odlomke po rečenicama. Prilagodite količinu teksta veličini ekrana i ostavite mogućnost skrolovanja ako se tekst prikazuje većim fontom. Dijete može prevući prstom ulijevo za sljedeću stranicu i udesno za prethodnu. Dodajte dugmad **Prethodna** i **Sljedeća** kao drugi način listanja i prikažite broj stranice, npr. **2 od 5**.
 
 Ako bajka ima audio zapis, ponudite dugme **Slušaj bajku** s kontrolom za pauzu. Audio može nastaviti dok dijete lista. Za ovaj prikaz dovoljan je jedan naslov, tekst i opcionalna naslovna slika i audio. Stranice oblikuje mobilni ekran iz dobijenog teksta kada podaci za igranje budu dostupni.
+
+## Ugovor za trajne pokušaje svih sedam aktivnosti
+
+Ovo je prijedlog ugovora za implementaciju na osnovu ruta iz [timskog dogovora](DOGOVOR.md). Nazivi polja odgovora ispod su prijedlog za potvrdu tima.
+
+### Zajednički tok
+
+1. Mobilni ekran pozove `POST /api/pokusaji-igre` s `idIgraca`, `idIgrice` i `idNivoa`. Odgovor sadrži `idPokusajaIgre` i `status`.
+2. Ekran pozove `POST /api/pokusaji-igre/{id}/pokusaji-aktivnosti` s `idAktivnosti`. Odgovor sadrži `idPokusajaAktivnosti`. Sve rute u tabeli ispod koriste taj ID u prefiksu `/api/pokusaji-aktivnosti/{id}`.
+3. Osoba 5 osigurava da se prije obrade poteza provjere prijavljeni korisnik, vlasništvo profila, tip aktivnosti i stanje pokušaja. Servis pojedine igre validira potez i izračuna bodove. Zajednička logika u istoj transakciji evidentira ishod i ažurira bodove i stanje. Svaki POST poteza uz podatke iz tabele šalje `idZahtjeva` kao UUID. Ponovljeni identičan zahtjev vraća prethodni ishod. Isti UUID s izmijenjenom radnjom ili unosom vraća `409`. Provjera ponavljanja ide prije provjere je li pokušaj još otvoren kako bi uspjelo ponavljanje završnog poteza.
+4. `GET /api/pokusaji-aktivnosti/{id}` vraća sačuvano stanje za obnovu ekrana. Za završetak nivoa koristi se `POST /api/pokusaji-igre/{id}/zavrsetak`, s ID-em pokušaja igre. Server izvodi rezultat nivoa iz sačuvanih pokušaja prema pravilima koja tim potvrdi.
+
+### Šta šalje i dobija svaki ekran
+
+Odgovor na potez sadrži `idPokusajaAktivnosti`, ukupne `osvojeniBodovi` za taj pokušaj i `zavrsen`. Tabela prikazuje dodatna polja. `tacan` se vraća kod poteza koji imaju tačan i pogrešan ishod. Servis igre vraća samo podatke koje igrač smije vidjeti u tom trenutku.
+
+| Aktivnost i vlasnik | Ruta i primjer polja zahtjeva | Provjera i odgovor |
+| --- | --- | --- |
+| Pitanje · Osoba 2 | `POST /odgovori` · `{"idIzabranogOdgovora":7}` | Provjeri da odgovor pripada pitanju. Vrati `tacan` i stanje završetka prema pravilima pitanja. |
+| Spajanje · Osoba 2 | `POST /spajanja` · `{"idLijevogPara":1,"idIzabranogDesnogPara":2}` | Provjeri da oba izbora pripadaju aktivnosti i da par odgovara. Vrati `tacan` i `potvrdjeniParovi` s ID-evima potvrđenih spojeva. |
+| Razvrstavanje · Osoba 2 | `POST /razvrstavanja` · `{"idStavke":1,"idIzabraneGrupe":2}` | Provjeri pripadnost stavke i grupe te tačnost rasporeda. Vrati `tacan` i `potvrdjeneStavke` s ID-evima stavki i grupa. |
+| Memorija · Osoba 3 | `POST /otkrivanja` · `{"idKartice":1}`. `POST /potezi-memorije` · `{"idPrveKartice":1,"idDrugeKartice":2}`. | Pri otkrivanju vrati `otkrivenaKartica` s prikazom odabrane kartice. Za potez provjeri dvije različite kartice istog pokušaja i vrati `tacan` i `upareneKartice`. Bodove obračunaj pri provjeri para. |
+| Osmosmjerka · Osoba 3 | `POST /pronadjene-rijeci` · `{"izabraniPocetniRed":0,"izabranaPocetnaKolona":0,"izabraniKrajnjiRed":0,"izabranaKrajnjaKolona":2}` | Provjeri koordinate i da riječ još nije evidentirana. Vrati `tacan` i `pronadjeneRijeci` s koordinatama već potvrđenih riječi. |
+| Slaganje slova · Osoba 4 | `POST /slova` · `{"pozicija":0,"izabraniZnak":"P"}` | Provjeri poziciju i izabrano slovo. Vrati `tacan` i `potvrdjenaSlova` s pozicijama i znakovima koje je igrač pogodio. |
+| Bajka · Osoba 4 | `PUT /pregled-bajke` · `{"posljednjaPozicijaSekunde":30}`. `POST /zavrsetak-bajke` · samo `idZahtjeva`. | `PUT` upisuje poziciju za nastavak i vraća `posljednjaPozicijaSekunde`. `POST` evidentira završetak prema pravilu bajke. |
+
+Za nastavak igre, odgovor na `GET` vraća relevantna sačuvana polja iz tabele. Primjer su potvrđeni spojevi, pronađene riječi ili pozicija u bajci. Prije implementacije tim treba potvrditi pravila ponavljanja pogrešnog poteza, bodovanja već potvrđenog poteza s novim UUID-om, završetka aktivnosti i nivoa te koje privremeno stanje memorije se obnavlja nakon ponovnog otvaranja. Osoba 5 i vlasnik prve igre neka zajedno provjere jedan cijeli tok, uključujući ponovljeni zahtjev i ponovno otvaranje ekrana.
 
 ## Kad zahtjev zapne
 

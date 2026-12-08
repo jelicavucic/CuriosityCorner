@@ -131,9 +131,12 @@ export default function IgriceScreen() {
                   onPress={() => {
                     if (oznaka === 'memorija') router.push({ pathname: './memorija', params: { id: String(aktivnost.id), uputstvo: aktivnost.uputstvo, bodovi: String(aktivnost.brojBodova) } });
                     if (oznaka === 'osmosmjerka') router.push({ pathname: './osmosmjerka', params: { id: String(aktivnost.id), uputstvo: aktivnost.uputstvo, bodovi: String(aktivnost.brojBodova) } });
+                    if (oznaka === 'pitanje') router.push({ pathname: '/pitanje/[id]', params: { id: String(aktivnost.id) } });
+                    if (oznaka === 'spajanje') router.push({ pathname: '/spajanje/[id]', params: { id: String(aktivnost.id) } });
+                    if (oznaka === 'razvrstavanje') router.push({ pathname: '/razvrstavanje/[id]', params: { id: String(aktivnost.id) } });
                   }}>
                   <View style={styles.circle}><Text style={styles.number}>{aktivnost.redniBroj}</Text></View>
-                  <Text style={styles.name}>{oznaka === 'memorija' ? 'Memorija' : oznaka === 'osmosmjerka' ? 'Osmosmjerka' : 'Aktivnost uskoro'}</Text>
+                  <Text style={styles.name}>{oznaka === 'memorija' ? 'Memorija' : oznaka === 'osmosmjerka' ? 'Osmosmjerka' : oznaka === 'pitanje' ? 'Pitanje' : oznaka === 'spajanje' ? 'Spajanje' : oznaka === 'razvrstavanje' ? 'Razvrstavanje' : 'Aktivnost uskoro'}</Text>
                   <Text style={styles.description}>{aktivnost.uputstvo}</Text>
                 </Pressable>
               );

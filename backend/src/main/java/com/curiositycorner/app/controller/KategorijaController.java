@@ -5,6 +5,7 @@ import com.curiositycorner.app.dto.kategorija.KategorijaRequest;
 import com.curiositycorner.app.service.KategorijaService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PathVariable;

@@ -1,29 +1,70 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-const ageGroups = ['4 - 5 godina', '6 - 7 godina', '8 - 9 godina', '9 + godina'];
+const ageGroups = [
+  { id: '4_5', naziv: '4 - 5 godina' },
+  { id: '6_7', naziv: '6 - 7 godina' },
+  { id: '8_9', naziv: '8 - 9 godina' },
+  { id: '10_PLUS', naziv: '10 + godina' },
+];
+const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 
 
 export default function SignupScreen() {
   const router = useRouter();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [lozinka, setLozinka] = useState('');
   const [selectedAge, setSelectedAge] = useState<string | null>(null);
-  const handleRegister = () => {
-  // ovde ide tvoja validacija, čuvanje u bazi itd.
+  const [greska, setGreska] = useState<string>();
+  const [saljeSe, setSaljeSe] = useState(false);
+  const zahtjevUToku = useRef(false);
 
-  router.push({
-    pathname: '/login', // ili putanja do tvog login fajla
-    params: {
-      noviNalog: username, // ime koje je korisnik uneo
-    },
-  });
-};
+  const handleRegister = async () => {
+    if (zahtjevUToku.current) return;
+    if (!name.trim() || !username.trim() || !email.trim() || lozinka.length < 8 || !selectedAge) {
+      setGreska('Unesi sva polja, lozinku od najmanje 8 znakova i odaberi uzrast.');
+      return;
+    }
+    if (!apiUrl) {
+      setGreska('Adresa backenda nije podešena.');
+      return;
+    }
+
+    zahtjevUToku.current = true;
+    setSaljeSe(true);
+    setGreska(undefined);
+    try {
+      const odgovor = await fetch(`${apiUrl}/api/registracija`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ime: name.trim(), korisnickoIme: username.trim(), email: email.trim(),
+           lozinka, grupaUzrasta: selectedAge }),
+      });
+      if (odgovor.status !== 201) {
+        if (odgovor.status === 404 || odgovor.status === 405) {
+          setGreska('Registracija još nije dostupna na povezanom backendu.');
+          return;
+        }
+        const problem = await odgovor.json().catch(() => null);
+        setGreska(problem?.detail ?? 'Registracija trenutno nije uspjela. Pokušaj ponovo.');
+        return;
+      }
+      const { korisnickoIme, idIgraca }: { korisnickoIme: string; idIgraca: string } = await odgovor.json();
+      router.replace({ pathname: '/login', params: { noviNalog: korisnickoIme, noviIdIgraca: idIgraca } });
+    } catch {
+      setGreska('Registracija trenutno nije uspjela. Provjeri vezu i pokušaj ponovo.');
+    } finally {
+      zahtjevUToku.current = false;
+      setSaljeSe(false);
+    }
+  };
 
 
   return (
-    <View style={styles.container}>
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
         <Image
           source = {require('../../assets/images/back.png')}
@@ -72,26 +113,35 @@ export default function SignupScreen() {
           onChangeText={setUsername}
         />
 
+
+      
+        <Text style={styles.label}>E-mail:</Text>
+        <TextInput style={styles.input} placeholder="E-mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+        <Text style={styles.label}>Lozinka:</Text>
+        <TextInput style={styles.input} placeholder="Najmanje 8 znakova" value={lozinka} onChangeText={setLozinka} secureTextEntry />
         <Text style={styles.label}>Izaberite starosnu dob:</Text>
         {ageGroups.map((age) => (
-          <TouchableOpacity key={age} style={styles.radioRow} onPress={() => setSelectedAge(age)}>
+          <TouchableOpacity key={age.id} style={styles.radioRow} onPress={() => setSelectedAge(age.id)}
+            accessibilityRole="radio" accessibilityState={{ checked: selectedAge === age.id }}>
             <View style={styles.radioCircle}>
-              {selectedAge === age && <View style={styles.radioSelected} />}
+              {selectedAge === age.id && <View style={styles.radioSelected} />}
             </View>
-            <Text style={styles.radioLabel}>{age}</Text>
+            <Text style={styles.radioLabel}>{age.naziv}</Text>
           </TouchableOpacity>
         ))}
 
-        <TouchableOpacity style={styles.signupButton} onPress={handleRegister}>
-          <Text style={styles.signupButtonText}>Registrujte se</Text>
+        {greska && <Text accessibilityRole="alert" style={styles.greska}>{greska}</Text>}
+        <TouchableOpacity style={styles.signupButton} onPress={handleRegister} disabled={saljeSe}>
+          <Text style={styles.signupButtonText}>{saljeSe ? 'Spremanje…' : 'Registrujte se'}</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#9ADFCD', padding: 24, paddingTop: 60 },
+  container: { flexGrow: 1, backgroundColor: '#9ADFCD', padding: 24, paddingTop: 60 },
+  greska: { color: '#782744', textAlign: 'center', marginTop: 12 },
  menuButton:{
     top:-60,
     right:50,

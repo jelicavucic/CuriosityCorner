@@ -25,6 +25,10 @@ export default function HomeScreen() {
           <Text style={styles.signupButtonText}>Registruj se</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity style={styles.reviewLink} onPress={() => router.push('/recenzije')}>
+          <Text style={styles.reviewLinkText}>Ocijeni igricu</Text>
+        </TouchableOpacity>
+
         <Image 
           source={require('../../assets/images/coala.png')}
           style={styles.coalaStyle}
@@ -98,6 +102,18 @@ const styles = StyleSheet.create({
     textShadowColor: '#453a14', 
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 2,
+  },
+  reviewLink: {
+    alignSelf: 'center',
+    marginTop: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+  reviewLinkText: {
+    color: '#447D70',
+    fontFamily: 'Baloo2_700Bold',
+    fontSize: 16,
+    textDecorationLine: 'underline',
   },
   buttonsStyle:{
     marginTop:30,
