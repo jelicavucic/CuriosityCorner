@@ -1,7 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { dohvatiLokalniProfil, najboljiBodoviPoAktivnosti, type LokalniProfil } from '../lib/lokalni-rezultati';
+import { dohvatiLokalniProfil, najboljiBodoviPoAktivnosti, obrisiLokalneRezultate, type LokalniProfil } from '../lib/lokalni-rezultati';
 
 type Igrica = { id: number; idKategorije: number; naziv: string; opis: string | null; status: string };
 type Nivo = { id: number; idIgrice: number; redniBroj: number; naziv: string; bodoviZaOtkljucavanje: number };
@@ -24,6 +24,9 @@ export default function IgriceScreen() {
   const [profil, setProfil] = useState<LokalniProfil | null>(null);
   const [bodoviPoAktivnosti, setBodoviPoAktivnosti] = useState<Record<string, number>>({});
   const [stanjeNapretka, setStanjeNapretka] = useState<'ucitava' | 'spremno' | 'greska'>('ucitava');
+  const [potvrdaBrisanja, setPotvrdaBrisanja] = useState(false);
+  const [brisanje, setBrisanje] = useState(false);
+  const [porukaBrisanja, setPorukaBrisanja] = useState('');
 
   // Ponovno čitamo nakon povratka iz igre jer se rezultat mogao promijeniti.
   useFocusEffect(useCallback(() => {
@@ -79,11 +82,24 @@ export default function IgriceScreen() {
   const vidljiveIgrice = igrice.filter((igra) => igra.idKategorije === Number(kategorijaId) && igra.status === 'AKTIVNA');
   const vidljiviNivoi = nivoi.filter((nivo) => nivo.idIgrice === odabrana?.id).sort((a, b) => a.redniBroj - b.redniBroj);
   const aktivnostiNivoa = aktivnosti.filter((a) => a.idNivoa === odabraniNivo?.id).sort((a, b) => a.redniBroj - b.redniBroj);
-  // Probno pravilo: najbolji rezultat po aktivnosti, za sve igrice ove potkategorije.
-  const igricePotkategorije = new Set(igrice.filter(i => i.idKategorije === Number(kategorijaId)).map(i => i.id));
-  const nivoiPotkategorije = new Set(nivoi.filter(n => igricePotkategorije.has(n.idIgrice)).map(n => n.id));
-  const zadaciPotkategorije = new Set(aktivnosti.filter(a => nivoiPotkategorije.has(a.idNivoa)).map(a => String(a.id)));
-  const ukupnoBodova = [...zadaciPotkategorije].reduce((zbir, id) => zbir + (bodoviPoAktivnosti[id] ?? 0), 0);
+  // Najbolji rezultat po aktivnosti računa se samo unutar odabrane igrice.
+  const nivoiIgrice = new Set(nivoi.filter(n => n.idIgrice === odabrana?.id).map(n => n.id));
+  const zadaciIgrice = new Set(aktivnosti.filter(a => nivoiIgrice.has(a.idNivoa)).map(a => String(a.id)));
+  const ukupnoBodova = [...zadaciIgrice].reduce((zbir, id) => zbir + (bodoviPoAktivnosti[id] ?? 0), 0);
+
+  const obrisiRezultate = async () => {
+    if (!profil || !apiUrl || brisanje) return;
+    setBrisanje(true);
+    setPorukaBrisanja('');
+    try {
+      await obrisiLokalneRezultate(profil, apiUrl);
+      setBodoviPoAktivnosti({});
+      setPotvrdaBrisanja(false);
+      setPorukaBrisanja('Probni rezultati su obrisani na ovom uređaju.');
+    } catch {
+      setPorukaBrisanja('Rezultati nisu obrisani. Pokušaj ponovo.');
+    } finally { setBrisanje(false); }
+  };
 
   const nazad = () => {
     if (odabraniNivo) setOdabraniNivo(null);
@@ -130,9 +146,19 @@ export default function IgriceScreen() {
           {odabrana ? <Text style={styles.hint}>
             {stanjeNapretka === 'ucitava' ? 'Učitavamo probne bodove...' :
               stanjeNapretka === 'greska' ? 'Ne možemo učitati bodove na ovom uređaju.' :
-              profil ? `Profil ${profil.ime}: ${ukupnoBodova} bodova u ovoj potkategoriji · probno na uređaju` :
+              profil ? `Profil ${profil.ime}: ${ukupnoBodova} bodova u ovoj igrici · probno na uređaju` :
               'Izaberi profil na početku da bi se bodovi sačuvali.'}
           </Text> : null}
+          {odabrana && profil && stanjeNapretka === 'spremno' ? <View>
+            {porukaBrisanja ? <Text style={styles.hint}>{porukaBrisanja}</Text> : null}
+            {!potvrdaBrisanja ? <Pressable accessibilityRole="button" onPress={() => { setPorukaBrisanja(''); setPotvrdaBrisanja(true); }}>
+              <Text style={styles.hint}>Obriši probne rezultate profila</Text>
+            </Pressable> : <View>
+              <Text style={styles.hint}>Obrisati sve probne rezultate profila {profil.ime} na ovom uređaju za ovaj server? Brišu se bodovi, pokušaji i rekordi iz svih potkategorija. Profil i avatar ostaju.</Text>
+              <Pressable accessibilityRole="button" disabled={brisanje} onPress={() => void obrisiRezultate()}><Text style={styles.hint}>{brisanje ? 'Brišemo...' : 'Da, obriši rezultate'}</Text></Pressable>
+              <Pressable accessibilityRole="button" disabled={brisanje} onPress={() => setPotvrdaBrisanja(false)}><Text style={styles.hint}>Odustani</Text></Pressable>
+            </View>}
+          </View> : null}
           <View style={styles.list}>
             {odabrana ? (
               vidljiviNivoi.length === 0 ? <Text style={styles.message}>Za ovu igricu još nema nivoa.</Text> :

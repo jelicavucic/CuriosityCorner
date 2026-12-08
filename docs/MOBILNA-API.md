@@ -123,6 +123,18 @@ Servis igre poziva `PokusajAktivnostiService.evidentirajPotez` kao ulaz u transa
 
 Prije pokretanja novih ruta primijenite blok za `potez_aktivnosti` na kraju `database/schema.sql`. Dodatna tabela trajno čuva sadržaj i rezultat zahtjeva, a jedinstveni ključ sprečava duplikate. Postojeći pokušaji i rezultati ostaju sačuvani.
 
+### Probni završni rezultati memorije i osmosmjerke
+
+Ove rute koriste isti mobilni identitet, provjeru vlasništva i CSRF pravila kao ostale rute pokušaja. ID u adresi je ID pokušaja aktivnosti, ne ID konfiguracije aktivnosti.
+
+- `POST /api/pokusaji-aktivnosti/{id}/memorija/rezultat`: tijelo `{"idZahtjeva":"a273050e-4b3a-47a4-941e-825242198a2d","pronadjeniId":[1,2]}` sadrži ID-jeve svih kartica te aktivnosti. Ako su sve prijavljene, aktivnost dobija puni broj bodova konfiguriran na aktivnosti.
+- `POST /api/pokusaji-aktivnosti/{id}/osmosmjerka/rezultat`: isto tijelo, ali ID-jevi se odnose na pronađene riječi. Prazna lista predstavlja 0%. Djelimični rezultat završava pokušaj i donosi cijeli dio od `maksimalniBodovi * brojPronadjenih / ukupno`.
+- `GET /api/pokusaji-igre/igraci/{igrac}/memorija/{aktivnost}/rekord`: odgovor `{"vrijemeUMilisekundama":12345}` predstavlja najkraći uspješan pokušaj te aktivnosti za navedeni profil; `null` znači da rekorda još nema. Vrijeme se računa iz serverskih vremena početka i završetka.
+
+Za ponovljeni mrežni zahtjev koristi isti UUID i istu listu ID-jeva. Ne upisuju se pojedinačni potezi, nego jedan završni sažetak u postojeću tabelu `potez_aktivnosti`. **Ograničenje probnog pristupa:** server provjerava pripadnost ID-jeva i da nema duplikata, ali ne može dokazati da je dijete zaista pronašlo kartice ili riječi: klijent prijavljuje konačni skup. Prije produkcijske upotrebe tim treba odlučiti kako server provjerava igru uz dogovor da se ne čuvaju svi potezi.
+
+Mobilna aplikacija još ne šalje ove zahtjeve: potrebna je stvarna korisnička prijava i povezivanje odabranog profila sa serverskim identitetom. Rezultati prikazani u aplikaciji su i dalje probni i ne čuvaju se.
+
 ### Spajanje
 
 Za konfigurirano Spajanje u igrici sa statusom `AKTIVNA` već se mogu koristiti ove rute. `{id}` je ID aktivnosti.

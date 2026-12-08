@@ -70,6 +70,15 @@ export function sacuvajOsmosmjerku(profil: LokalniProfil, izvor: string, aktivno
   });
 }
 
+// Briše probne rezultate samo ovog profila i servera.
+export function obrisiLokalneRezultate(profil: LokalniProfil, izvor: string) {
+  return upisiRedom(async () => {
+    const prefiks = [BAZA, profil.id, izvor].map(encodeURIComponent).join(':') + ':';
+    const kljucevi = (await AsyncStorage.getAllKeys()).filter(k => k.startsWith(prefiks));
+    if (kljucevi.length) await AsyncStorage.multiRemove(kljucevi);
+  });
+}
+
 // Samo najveći rezultat po aktivnosti ulazi u zbir; ponavljanje ne dodaje bodove.
 export async function najboljiBodoviPoAktivnosti(profil: LokalniProfil, izvor: string): Promise<Record<string, number>> {
   await redUpisa;
