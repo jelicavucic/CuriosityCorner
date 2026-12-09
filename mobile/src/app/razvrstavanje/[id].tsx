@@ -5,7 +5,6 @@ import {
   Animated,
   Image,
   PanResponder,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -100,7 +99,7 @@ function DraggableStavka({ id, disabled, width, minHeight, children, onDragStart
 }
 
 export default function RazvrstavanjeScreen() {
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[] }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const activityId = Number(rawId);
@@ -117,8 +116,8 @@ export default function RazvrstavanjeScreen() {
   const [povratnaInfo, setPovratnaInfo] = useState<string | null>(null);
   const [provjeraUToku, setProvjeraUToku] = useState(false);
   const [greske, setGreske] = useState(0);
-  const itemWidth = Math.min(360, Math.max(100, (Math.min(760, screenWidth - 40) - 12) / 2));
-  const itemImageSize = Math.max(76, Math.min(140, itemWidth - 30));
+  const itemWidth = Math.min(112, Math.max(76, (screenWidth - 56) / 3));
+  const itemImageSize = Math.min(72, Math.max(48, Math.floor((screenHeight - 260) / 5)));
   const itemImageStyle: ImageStyle = { width: itemImageSize, height: itemImageSize };
   const grupaRefs = useRef<Record<number, ComponentRef<typeof View> | null>>({});
   const zoneRef = useRef<Record<number, ZonaIspustanja>>({});
@@ -272,39 +271,18 @@ export default function RazvrstavanjeScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.container}>
       <Text style={styles.title}>Razvrstaj stavke</Text>
-      <Text style={styles.instruction}>Prevuci svaku stavku u grupu kojoj pripada.</Text>
+      <Text style={styles.instruction}>Prevuci sličice u grupu kojoj pripadaju.</Text>
 
-      <Text style={styles.sectionTitle}>Stavke — prevuci do grupe</Text>
-      <View style={[styles.items, draggingItemId !== null && styles.itemsDragging]}>
-        {raspored.stavke.filter((stavka) => !dodijeljeneStavke.some((gotova) => gotova.idStavke === stavka.id))
-          .map((stavka) => (
-            <DraggableStavka
-              key={stavka.id}
-              id={stavka.id}
-              disabled={provjeraUToku || Boolean(greskaPoteza)}
-              width={itemWidth}
-              minHeight={itemImageSize + 56}
-              onDragStart={pocniPrevacenje}
-              onDragMove={pomjeriStavku}
-              onDrop={ispustiStavku}
-              onDragCancel={prekiniPrevacenje}
-            >
-              {prikaziSadrzaj(stavka.idSadrzaja, itemImageStyle)}
-            </DraggableStavka>
-          ))}
-      </View>
-
-      <Text style={styles.sectionTitle}>Grupe</Text>
-      <View style={styles.groups}>
+      <View style={styles.board}>
         {raspored.grupe.map((grupa) => {
           const stavkeGrupe = dodijeljeneStavke.filter((stavka) => stavka.idGrupe === grupa.id);
           return (
             <View
               key={grupa.id}
               ref={(ref) => { grupaRefs.current[grupa.id] = ref; }}
-              style={[styles.groupTile, hoveredGroupId === grupa.id && styles.groupTileHovered]}
+              style={[styles.groupTile, { width: Math.min(220, (screenWidth - 48) / 2) }, hoveredGroupId === grupa.id && styles.groupTileHovered]}
             >
               <View style={styles.groupHeader}>
                 {grupa.idSadrzaja !== null ? prikaziSadrzaj(grupa.idSadrzaja, styles.groupImage) : null}
@@ -327,6 +305,22 @@ export default function RazvrstavanjeScreen() {
             </View>
           );
         })}
+        {raspored.stavke.filter((stavka) => !dodijeljeneStavke.some((gotova) => gotova.idStavke === stavka.id))
+          .map((stavka) => (
+            <DraggableStavka
+              key={stavka.id}
+              id={stavka.id}
+              disabled={provjeraUToku || Boolean(greskaPoteza)}
+              width={itemWidth}
+              minHeight={itemImageSize + 24}
+              onDragStart={pocniPrevacenje}
+              onDragMove={pomjeriStavku}
+              onDrop={ispustiStavku}
+              onDragCancel={prekiniPrevacenje}
+            >
+              {prikaziSadrzaj(stavka.idSadrzaja, itemImageStyle)}
+            </DraggableStavka>
+          ))}
       </View>
 
       {provjeraUToku ? <LoadingState message="Provjeravam odgovor…" /> : null}
@@ -342,31 +336,28 @@ export default function RazvrstavanjeScreen() {
       <Text style={styles.progress}>Razvrstano: {dodijeljeneStavke.length} / {raspored.stavke.length}</Text>
       {bodovi !== null ? <Text style={styles.progress}>Probni bodovi: {bodovi} / {maksimum}</Text> : <Text style={styles.progress}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
       {porukaBodova ? <Text style={styles.progress}>{porukaBodova}</Text> : null}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, alignItems: 'center', padding: 20, paddingTop: 48, backgroundColor: '#9ADFCD' },
-  title: { color: '#F27C8D', fontFamily: 'Baloo2_700Bold', fontSize: 30, textAlign: 'center' },
-  instruction: { maxWidth: 500, marginBottom: 20, color: '#244D43', fontFamily: 'Baloo2_400Regular', fontSize: 17, textAlign: 'center' },
-  sectionTitle: { alignSelf: 'flex-start', width: '100%', maxWidth: 760, marginTop: 8, marginBottom: 10, color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 21 },
-  items: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: 760, gap: 12 },
-  itemsDragging: { zIndex: 10, elevation: 10 },
-  itemTile: { alignItems: 'center', justifyContent: 'center', padding: 12, backgroundColor: '#F2F58C', borderWidth: 3, borderColor: '#EBAE75', borderRadius: 18 },
+  container: { flex: 1, alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8, backgroundColor: '#9ADFCD' },
+  title: { color: '#F27C8D', fontFamily: 'Baloo2_700Bold', fontSize: 25, textAlign: 'center' },
+  instruction: { maxWidth: 500, marginBottom: 6, color: '#244D43', fontFamily: 'Baloo2_400Regular', fontSize: 14, textAlign: 'center' },
+  board: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 760, gap: 8 },
+  itemTile: { alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 14 },
   itemTileDragging: { zIndex: 10, elevation: 8, borderColor: '#7048E8', backgroundColor: '#FFF6B0', shadowColor: '#263B35', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 5 } },
-  groups: { width: '100%', maxWidth: 760, flexDirection: 'row', alignItems: 'stretch', gap: 12 },
-  groupTile: { flex: 1, minWidth: 0, minHeight: 150, padding: 12, backgroundColor: '#F7FFF6', borderWidth: 3, borderColor: '#4B8E72', borderRadius: 20, gap: 12 },
+  groupTile: { minWidth: 0, minHeight: 112, padding: 8, backgroundColor: '#F7FFF6', borderWidth: 3, borderColor: '#4B8E72', borderRadius: 16, gap: 6 },
   groupTileHovered: { borderColor: '#7048E8', borderWidth: 5, backgroundColor: '#F1ECFF', transform: [{ scale: 1.015 }] },
-  groupHeader: { minHeight: 74, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  groupImage: { width: 44, height: 44 },
-  groupName: { flexShrink: 1, color: '#193D34', fontFamily: 'Baloo2_700Bold', fontSize: 20, textAlign: 'center' },
-  dropHint: { color: '#55756B', fontFamily: 'Baloo2_400Regular', fontSize: 15, textAlign: 'center' },
+  groupHeader: { minHeight: 48, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  groupImage: { width: 30, height: 30 },
+  groupName: { flexShrink: 1, color: '#193D34', fontFamily: 'Baloo2_700Bold', fontSize: 16, textAlign: 'center' },
+  dropHint: { color: '#55756B', fontFamily: 'Baloo2_400Regular', fontSize: 12, textAlign: 'center' },
   assignedItems: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   assignedItem: { minWidth: 72, minHeight: 64, alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#D8F5E8', borderWidth: 2, borderColor: '#399779', borderRadius: 12 },
   assignedImage: { width: 72, height: 58 },
-  tileText: { color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 17, textAlign: 'center' },
-  feedback: { marginTop: 14, color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 17, textAlign: 'center' },
-  complete: { marginTop: 10, color: '#16775E', fontFamily: 'Baloo2_700Bold', fontSize: 22, textAlign: 'center' },
-  progress: { marginTop: 10, marginBottom: 24, color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 16 },
+  tileText: { color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 13, textAlign: 'center' },
+  feedback: { marginTop: 4, color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 14, textAlign: 'center' },
+  complete: { marginTop: 4, color: '#16775E', fontFamily: 'Baloo2_700Bold', fontSize: 18, textAlign: 'center' },
+  progress: { marginTop: 2, marginBottom: 2, color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 13 },
 });
