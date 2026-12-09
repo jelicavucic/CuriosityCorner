@@ -12,7 +12,7 @@ const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 export default function IgriceScreen() {
   const router = useRouter();
-  const { kategorijaId, naziv } = useLocalSearchParams<{ kategorijaId: string; naziv: string }>();
+  const { kategorijaId, naziv, igricaId } = useLocalSearchParams<{ kategorijaId: string; naziv: string; igricaId?: string }>();
   const [igrice, setIgrice] = useState<Igrica[]>([]);
   const [nivoi, setNivoi] = useState<Nivo[]>([]);
   const [odabrana, setOdabrana] = useState<Igrica | null>(null);
@@ -62,6 +62,9 @@ export default function IgriceScreen() {
       if (![podaciIgrice, podaciNivoi, podaciAktivnosti, podaciTipovi].every(Array.isArray)) throw new Error('Neispravan format podataka.');
       if (!signal?.aborted) {
         setIgrice(podaciIgrice);
+        if (igricaId) {
+          setOdabrana(podaciIgrice.find((igra: Igrica) => String(igra.id) === igricaId && igra.idKategorije === Number(kategorijaId) && igra.status === 'AKTIVNA') ?? null);
+        }
         setNivoi(podaciNivoi);
         setAktivnosti(podaciAktivnosti);
         setTipovi(podaciTipovi);
@@ -71,7 +74,7 @@ export default function IgriceScreen() {
     } finally {
       if (!signal?.aborted) setUcitavanje(false);
     }
-  }, []);
+  }, [igricaId, kategorijaId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -103,6 +106,7 @@ export default function IgriceScreen() {
 
   const nazad = () => {
     if (odabraniNivo) setOdabraniNivo(null);
+    else if (odabrana && igricaId && router.canGoBack()) router.back();
     else if (odabrana) setOdabrana(null);
     else if (router.canGoBack()) router.back();
     else router.replace('/categories');
@@ -131,9 +135,9 @@ export default function IgriceScreen() {
                   onPress={() => {
                     if (oznaka === 'memorija') router.push({ pathname: './memorija', params: { id: String(aktivnost.id), uputstvo: aktivnost.uputstvo, bodovi: String(aktivnost.brojBodova) } });
                     if (oznaka === 'osmosmjerka') router.push({ pathname: './osmosmjerka', params: { id: String(aktivnost.id), uputstvo: aktivnost.uputstvo, bodovi: String(aktivnost.brojBodova) } });
-                    if (oznaka === 'pitanje') router.push({ pathname: '/pitanje/[id]', params: { id: String(aktivnost.id) } });
-                    if (oznaka === 'spajanje') router.push({ pathname: '/spajanje/[id]', params: { id: String(aktivnost.id) } });
-                    if (oznaka === 'razvrstavanje') router.push({ pathname: '/razvrstavanje/[id]', params: { id: String(aktivnost.id) } });
+                    if (oznaka === 'pitanje') router.push({ pathname: '/pitanje/[id]', params: { id: String(aktivnost.id), bodovi: String(aktivnost.brojBodova) } });
+                    if (oznaka === 'spajanje') router.push({ pathname: '/spajanje/[id]', params: { id: String(aktivnost.id), bodovi: String(aktivnost.brojBodova) } });
+                    if (oznaka === 'razvrstavanje') router.push({ pathname: '/razvrstavanje/[id]', params: { id: String(aktivnost.id), bodovi: String(aktivnost.brojBodova) } });
                   }}>
                   <View style={styles.circle}><Text style={styles.number}>{aktivnost.redniBroj}</Text></View>
                   <Text style={styles.name}>{oznaka === 'memorija' ? 'Memorija' : oznaka === 'osmosmjerka' ? 'Osmosmjerka' : oznaka === 'pitanje' ? 'Pitanje' : oznaka === 'spajanje' ? 'Spajanje' : oznaka === 'razvrstavanje' ? 'Razvrstavanje' : 'Aktivnost uskoro'}</Text>

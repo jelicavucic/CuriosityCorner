@@ -4,6 +4,7 @@ import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 
 import { ApiError, apiGet, apiPost } from '@/api/client';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
+import { izracunajBodove, procitajMaksimum, useSacuvajProbniRezultat } from '@/lib/probni-bodovi';
 
 type SpajanjeRaspored = {
   lijevo: number[];
@@ -32,7 +33,7 @@ function punaPutanjaSlike(path: string | null) {
 }
 
 export default function SpajanjeScreen() {
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[] }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const activityId = Number(rawId);
   const validId = Number.isInteger(activityId) && activityId > 0;
@@ -47,6 +48,7 @@ export default function SpajanjeScreen() {
   const [provjeraUToku, setProvjeraUToku] = useState(false);
   const [povratnaInfo, setPovratnaInfo] = useState<string | null>(null);
   const [greskaPoteza, setGreskaPoteza] = useState<string | null>(null);
+  const [greske, setGreske] = useState(0);
   const pendingPair = useRef<OdabraniPar | null>(null);
 
   const ucitaj = useCallback(async () => {
@@ -71,6 +73,7 @@ export default function SpajanjeScreen() {
       setRaspored(podaci);
       setSadrzaji(Object.fromEntries(zapisi.map((zapis) => [zapis.id, zapis])));
       setSpojeni([]);
+      setGreske(0);
       setIzabraniLijevi(null);
       setIzabraniDesni(null);
       setPovratnaInfo(null);
@@ -90,6 +93,9 @@ export default function SpajanjeScreen() {
     () => Boolean(raspored && raspored.lijevo.length > 0 && spojeni.length === raspored.lijevo.length),
     [raspored, spojeni.length],
   );
+  const maksimum = procitajMaksimum(params.bodovi);
+  const bodovi = maksimum === null ? null : izracunajBodove(maksimum, spojeni.length, raspored?.lijevo.length ?? 0, greske);
+  const porukaBodova = useSacuvajProbniRezultat('spajanje', activityId, bodovi, sviParoviZavrseni);
 
   const provjeriPar = useCallback(async (par: OdabraniPar) => {
     pendingPair.current = par;
@@ -116,6 +122,7 @@ export default function SpajanjeScreen() {
         // TODO (Osoba 5): zamijeniti/dopuniti javnu provjeru trajnim potezom
         // na /api/pokusaji-aktivnosti/{idPokusajaAktivnosti}/spajanja kad ugovor bude dostupan.
       } else {
+        setGreske(broj => broj + 1);
         setIzabraniLijevi(null);
         setIzabraniDesni(null);
         setPovratnaInfo('Ovaj par se ne poklapa. Pokušajte ponovo.');
@@ -140,6 +147,7 @@ export default function SpajanjeScreen() {
   };
 
   const ukloniVezu = (veza: Veza) => {
+    if (sviParoviZavrseni) return;
     setSpojeni((trenutni) => trenutni.filter((stavka) => stavka.lijeviId !== veza.lijeviId));
     setPovratnaInfo('Veza je uklonjena. Možete ponovo pokušati ovaj par.');
   };
@@ -229,7 +237,8 @@ export default function SpajanjeScreen() {
       {povratnaInfo ? <Text style={styles.feedback} accessibilityLiveRegion="polite">{povratnaInfo}</Text> : null}
       {sviParoviZavrseni ? <Text style={styles.complete}>Bravo! Spojili ste sve parove.</Text> : null}
       <Text style={styles.progress}>Spojeno: {spojeni.length} / {raspored.lijevo.length}</Text>
-      {/* Trajno čuvanje pokušaja i bodova čeka API ugovor Osobe 5. */}
+      {bodovi !== null ? <Text style={styles.progress}>Probni bodovi: {bodovi} / {maksimum}</Text> : <Text style={styles.progress}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
+      {porukaBodova ? <Text style={styles.progress}>{porukaBodova}</Text> : null}
     </ScrollView>
   );
 }

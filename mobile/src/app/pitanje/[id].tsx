@@ -4,6 +4,7 @@ import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 
 import { ApiError, apiGet, apiPost } from '@/api/client';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
+import { procitajMaksimum, useSacuvajProbniRezultat } from '@/lib/probni-bodovi';
 
 type Pitanje = {
   idAktivnosti: number;
@@ -22,7 +23,7 @@ function punaPutanjaSlike(path: string | null) {
 }
 
 export default function PitanjeScreen() {
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[] }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const activityId = Number(rawId);
   const validId = Number.isInteger(activityId) && activityId > 0;
@@ -35,6 +36,10 @@ export default function PitanjeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [greskaPoteza, setGreskaPoteza] = useState<string | null>(null);
   const [provjeraUToku, setProvjeraUToku] = useState(false);
+  const [greske, setGreske] = useState(0);
+  const maksimum = procitajMaksimum(params.bodovi);
+  const bodovi = maksimum === null ? null : Math.max(0, maksimum - greske * Math.ceil(maksimum / 5));
+  const porukaBodova = useSacuvajProbniRezultat('pitanje', activityId, bodovi, Boolean(rezultat?.tacan));
 
   const ucitaj = useCallback(async () => {
     if (!validId) {
@@ -53,6 +58,7 @@ export default function PitanjeScreen() {
       setSadrzaji(Object.fromEntries(zapisi.map((zapis) => [zapis.id, zapis])));
       setIzabranOdgovor(null);
       setRezultat(null);
+      setGreske(0);
       setGreskaPoteza(null);
     } catch (uzrok) {
       setError(uzrok instanceof Error ? uzrok.message : 'Učitavanje pitanja nije uspjelo.');
@@ -79,6 +85,7 @@ export default function PitanjeScreen() {
         idIzabranogOdgovora: izabranOdgovor,
       });
       setRezultat(ishod);
+      if (!ishod.tacan) setGreske(broj => broj + 1);
     } catch (uzrok) {
       setGreskaPoteza(uzrok instanceof Error ? uzrok.message : 'Provjera odgovora nije uspjela.');
     } finally {
@@ -164,7 +171,8 @@ export default function PitanjeScreen() {
             {rezultat.tacan && rezultat.objasnjenje ? ` ${rezultat.objasnjenje}` : ''}
           </Text>
         ) : null}
-        <Text style={styles.note}>Odgovor se trenutno provjerava bez čuvanja pokušaja i bodova.</Text>
+        {bodovi !== null ? <Text style={styles.note}>{rezultat?.tacan ? 'Osvojeni bodovi' : 'Trenutno moguće bodova'}: {bodovi} / {maksimum}</Text> : <Text style={styles.note}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
+        {porukaBodova ? <Text style={styles.note}>{porukaBodova}</Text> : null}
       </View>
     </ScrollView>
   );

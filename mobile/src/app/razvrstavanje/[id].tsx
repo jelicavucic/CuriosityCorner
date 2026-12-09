@@ -15,6 +15,7 @@ import {
 
 import { ApiError, apiGet, apiPost } from '@/api/client';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
+import { izracunajBodove, procitajMaksimum, useSacuvajProbniRezultat } from '@/lib/probni-bodovi';
 
 type Raspored = {
   idAktivnosti: number;
@@ -100,7 +101,7 @@ function DraggableStavka({ id, disabled, width, minHeight, children, onDragStart
 
 export default function RazvrstavanjeScreen() {
   const { width: screenWidth } = useWindowDimensions();
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[] }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const activityId = Number(rawId);
   const validId = Number.isInteger(activityId) && activityId > 0;
@@ -115,6 +116,7 @@ export default function RazvrstavanjeScreen() {
   const [greskaPoteza, setGreskaPoteza] = useState<string | null>(null);
   const [povratnaInfo, setPovratnaInfo] = useState<string | null>(null);
   const [provjeraUToku, setProvjeraUToku] = useState(false);
+  const [greske, setGreske] = useState(0);
   const itemWidth = Math.min(360, Math.max(100, (Math.min(760, screenWidth - 40) - 12) / 2));
   const itemImageSize = Math.max(76, Math.min(140, itemWidth - 30));
   const itemImageStyle: ImageStyle = { width: itemImageSize, height: itemImageSize };
@@ -144,6 +146,7 @@ export default function RazvrstavanjeScreen() {
       setRaspored(podaci);
       setSadrzaji(Object.fromEntries(zapisi.map((zapis) => [zapis.id, zapis])));
       setDodijeljeneStavke([]);
+      setGreske(0);
       setPovratnaInfo(null);
       setGreskaPoteza(null);
       pendingMove.current = null;
@@ -162,6 +165,9 @@ export default function RazvrstavanjeScreen() {
     () => Boolean(raspored && raspored.stavke.length > 0 && dodijeljeneStavke.length === raspored.stavke.length),
     [raspored, dodijeljeneStavke.length],
   );
+  const maksimum = procitajMaksimum(params.bodovi);
+  const bodovi = maksimum === null ? null : izracunajBodove(maksimum, dodijeljeneStavke.length, raspored?.stavke.length ?? 0, greske);
+  const porukaBodova = useSacuvajProbniRezultat('razvrstavanje', activityId, bodovi, sviRijeseni);
 
   const provjeriRazvrstavanje = useCallback(async (potez: Potez) => {
     pendingMove.current = potez;
@@ -179,6 +185,7 @@ export default function RazvrstavanjeScreen() {
           : [...trenutne, potez]);
         setPovratnaInfo('Tačno! Stavka je razvrstana.');
       } else {
+        setGreske(broj => broj + 1);
         setPovratnaInfo('Ova stavka ne pripada toj grupi. Pokušaj ponovo.');
       }
       pendingMove.current = null;
@@ -333,7 +340,8 @@ export default function RazvrstavanjeScreen() {
       {povratnaInfo ? <Text style={styles.feedback} accessibilityLiveRegion="polite">{povratnaInfo}</Text> : null}
       {sviRijeseni ? <Text style={styles.complete}>Bravo! Razvrstao/la si sve stavke.</Text> : null}
       <Text style={styles.progress}>Razvrstano: {dodijeljeneStavke.length} / {raspored.stavke.length}</Text>
-      {/* TODO (Osoba 5): povezati trajno čuvanje pokušaja i dodjelu bodova kada API ugovor bude dostupan. */}
+      {bodovi !== null ? <Text style={styles.progress}>Probni bodovi: {bodovi} / {maksimum}</Text> : <Text style={styles.progress}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
+      {porukaBodova ? <Text style={styles.progress}>{porukaBodova}</Text> : null}
     </ScrollView>
   );
 }

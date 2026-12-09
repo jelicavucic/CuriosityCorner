@@ -274,6 +274,7 @@ export function KatalogKategorija() {
     return (
       <Plocica
         key={`igrica-${igrica.id}`}
+        onPress={() => router.push({ pathname: '/igrice', params: { kategorijaId: String(igrica.idKategorije), naziv: kategorija?.naziv ?? '', igricaId: String(igrica.id) } })}
         naziv={igrica.naziv}
         tema={tema}
         glavniEkran={false}
