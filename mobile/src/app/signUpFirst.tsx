@@ -1,0 +1,192 @@
+﻿import { useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+
+const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+
+export default function SignUpFirst() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [lozinka, setLozinka] = useState('');
+  const [kod, setKod] = useState('');
+  const [zahtjevId, setZahtjevId] = useState<string>();
+  const [greska, setGreska] = useState('');
+  const [saljeSe, setSaljeSe] = useState(false);
+  const zahtjevUToku = useRef(false);
+
+  const potvrda = zahtjevId !== undefined;
+
+  const nastavi = async () => {
+    if (zahtjevUToku.current) return;
+
+    const adresa = email.trim();
+    if (potvrda) {
+      if (!/^\d{6}$/.test(kod)) {
+        setGreska('Unesi svih šest cifara koda.');
+        return;
+      }
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adresa) || lozinka.trim().length < 8) {
+      setGreska('Unesi ispravan e-mail i lozinku od najmanje osam znakova.');
+      return;
+    }
+    if (!apiUrl) {
+      setGreska('Adresa backenda nije podešena.');
+      return;
+    }
+
+    zahtjevUToku.current = true;
+    setSaljeSe(true);
+    setGreska('');
+    try {
+      const putanja = potvrda ? 'potvrdi-kod' : 'posalji-kod';
+      const odgovor = await fetch(`${apiUrl}/api/registracija/email/${putanja}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(potvrda ? { zahtjevId, kod } : { email: adresa, lozinka }),
+      });
+      if (!odgovor.ok) {
+        if (odgovor.status === 404 || odgovor.status === 405) {
+          setGreska('Registracija e-mailom još nije dostupna na povezanom backendu.');
+          return;
+        }
+        const problem = await odgovor.json().catch(() => null);
+        setGreska(typeof problem?.detail === 'string' ? problem.detail : 'Zahtjev nije uspio. Pokušaj ponovo.');
+        return;
+      }
+
+      if (potvrda) {
+        router.replace('/login');
+        return;
+      }
+
+      const rezultat = await odgovor.json().catch(() => null);
+      if (typeof rezultat?.zahtjevId !== 'string' || !rezultat.zahtjevId) {
+        setGreska('Backend nije vratio podatke potrebne za potvrdu koda.');
+        return;
+      }
+      setZahtjevId(rezultat.zahtjevId);
+      setLozinka('');
+    } catch {
+      setGreska('Provjeri vezu s backendom i pokušaj ponovo.');
+    } finally {
+      zahtjevUToku.current = false;
+      setSaljeSe(false);
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <View style={styles.navigation}>
+        <TouchableOpacity style={styles.menuButton} accessibilityRole="button" accessibilityLabel="Meni"
+          onPress={() => router.navigate('/')}>
+          <Image source={require('../../assets/images/menu.png')} style={styles.menuIcon} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.backButton} accessibilityRole="button" accessibilityLabel="Nazad"
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/')}>
+          <Image source={require('../../assets/images/back.png')} style={styles.backIcon} />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.title}>
+          {potvrda ? 'Potvrdi e-mail' : 'Dobrodošli!'}
+        </Text>
+
+        {potvrda ? (
+          <>
+            <Text style={styles.message}>Kod je poslan na {email.trim()}.</Text>
+            <Text style={styles.label}>Pristupni kod</Text>
+            <TextInput accessibilityLabel="Pristupni kod" style={styles.input} value={kod}
+              onChangeText={(tekst) => setKod(tekst.replace(/\D/g, '').slice(0, 6))}
+              keyboardType="number-pad" autoComplete="one-time-code" editable={!saljeSe} />
+          </>
+        ) : (
+          <>
+            <Text style={styles.label}>Unesi E-email:</Text>
+            <TextInput accessibilityLabel="E-mail" style={styles.input} value={email}
+              onChangeText={setEmail} keyboardType="email-address" autoComplete="email"
+              autoCapitalize="none" autoCorrect={false} maxLength={255} editable={!saljeSe} />
+            <Text style={styles.label}>Unesi lozinku: </Text>
+            <TextInput accessibilityLabel="Lozinka" style={styles.input} value={lozinka}
+              onChangeText={setLozinka} secureTextEntry autoComplete="new-password"
+              maxLength={72} editable={!saljeSe} />
+          </>
+        )}
+
+        {!!greska && <Text accessibilityRole="alert" style={styles.message}>{greska}</Text>}
+        <TouchableOpacity accessibilityRole="button" style={[styles.button, saljeSe && styles.disabled]}
+          onPress={nastavi} disabled={saljeSe}>
+          <Text style={styles.buttonText}>
+            {saljeSe ? 'Pričekaj…' : potvrda ? 'Kreiraj nalog' : 'Registruj se'}
+          </Text>
+        </TouchableOpacity>
+
+        {potvrda && (
+          <TouchableOpacity accessibilityRole="button" disabled={saljeSe}
+            onPress={() => {
+              setZahtjevId(undefined);
+              setKod('');
+              setGreska('');
+            }}>
+            <Text style={styles.link}>Zatraži novi kod ili promijeni e-mail</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flexGrow: 1, backgroundColor: '#9ADFCD', padding: 24, paddingTop: 48 },
+  navigation: {
+    width: '100%',
+    maxWidth: 460,
+    height: 60,
+    alignSelf: 'center',
+  },
+  menuButton: { position: 'absolute', left: 0, top: -6, width: 52, overflow: 'hidden' },
+  menuIcon: { width: 103, height: 72, marginLeft: -35, resizeMode: 'contain' },
+  backButton: { position: 'absolute', right: -4, top: 6 },
+  backIcon: { width: 71, height: 48, resizeMode: 'contain' },
+  card: {
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
+    backgroundColor: '#F2F58C',
+    borderWidth: 4,
+    borderColor: '#F4A261',
+    padding: 40,
+    height:700,
+  },
+  title: { fontFamily: 'Baloo2_700Bold', fontSize: 30, color: '#1e594f', textAlign: 'center', marginBottom: 20, textShadowColor: '#c6dfed', 
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2, },
+  label: { fontFamily: 'Baloo2_700Bold', color: '#F4A261', marginBottom: 1, paddingLeft:9, },
+  input: {
+    backgroundColor: '#C2EFEC',
+    borderRadius: 40,
+    paddingHorizontal: 30,
+    paddingVertical: 20,
+    marginBottom: 35,
+    fontFamily: 'Baloo2_400Regular',
+    color: '#1e594f',
+    borderColor:'#1e594f',
+    borderWidth:2,
+    width: 290,
+    marginLeft: -15,
+  },
+  message: { fontFamily: 'Baloo2_400Regular', color: '#782744', textAlign: 'center', marginBottom: 12 },
+  button: {
+    backgroundColor: '#C2EFEC',
+    borderColor: '#1e594f',
+    borderWidth: 2,
+    borderRadius: 100,
+    alignSelf: 'center',
+    paddingVertical: 50,
+    paddingHorizontal: 20,
+    marginTop: 47,
+  },
+  buttonText: { fontFamily: 'Baloo2_700Bold', color: '#F4A261', fontSize: 17 },
+  disabled: { opacity: 0.6 },
+  link: { fontFamily: 'Baloo2_700Bold', color: '#782744', textAlign: 'center', marginTop: 12 },
+});
