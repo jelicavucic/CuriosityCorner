@@ -21,7 +21,7 @@ export default function HomeScreen() {
 
         <Text style={styles.noAccountText}>Nemaš kreiran nalog?</Text>
 
-        <TouchableOpacity style={styles.signupButton} onPress={() => router.push('/signup')}>
+        <TouchableOpacity style={styles.signupButton} onPress={() => router.push('/signUpFirst')}>
           <Text style={styles.signupButtonText}>Registruj se</Text>
         </TouchableOpacity>
 

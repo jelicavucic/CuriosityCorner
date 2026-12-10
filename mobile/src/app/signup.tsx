@@ -126,7 +126,7 @@ export default function SignupScreen() {
 
         {greska && <Text accessibilityRole="alert" style={styles.greska}>{greska}</Text>}
         <TouchableOpacity style={styles.signupButton} onPress={handleRegister} disabled={saljeSe}>
-          <Text style={styles.signupButtonText}>{saljeSe ? 'Spremanje…' : 'Registrujte se'}</Text>
+          <Text style={styles.signupButtonText}>{saljeSe ? 'Spremanje…' : 'Kreiraj nalog'}</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
