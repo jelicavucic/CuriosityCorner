@@ -11,6 +11,7 @@ import {
   type ImageStyle,
   useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError, apiGet, apiPost } from '@/api/client';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
@@ -100,6 +101,7 @@ function DraggableStavka({ id, disabled, width, minHeight, children, onDragStart
 
 export default function RazvrstavanjeScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[] }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const activityId = Number(rawId);
@@ -117,7 +119,10 @@ export default function RazvrstavanjeScreen() {
   const [provjeraUToku, setProvjeraUToku] = useState(false);
   const [greske, setGreske] = useState(0);
   const itemWidth = Math.min(112, Math.max(76, (screenWidth - 56) / 3));
-  const itemImageSize = Math.min(72, Math.max(48, Math.floor((screenHeight - 260) / 5)));
+  const brojKolonaStavki = Math.max(1, Math.floor((screenWidth - 24 + 8) / (itemWidth + 8)));
+  const brojRedovaStavki = Math.max(1, Math.ceil((raspored?.stavke.length ?? 1) / brojKolonaStavki));
+  const prostorZaStavke = screenHeight - insets.top - insets.bottom - 260 - (brojRedovaStavki - 1) * 8;
+  const itemImageSize = Math.min(72, Math.max(28, Math.floor(prostorZaStavke / brojRedovaStavki) - 24));
   const itemImageStyle: ImageStyle = { width: itemImageSize, height: itemImageSize };
   const grupaRefs = useRef<Record<number, ComponentRef<typeof View> | null>>({});
   const zoneRef = useRef<Record<number, ZonaIspustanja>>({});
@@ -264,17 +269,18 @@ export default function RazvrstavanjeScreen() {
             accessibilityLabel={sadrzaj?.alternativniTekst ?? sadrzaj?.tekst ?? 'Sadržaj'}
           />
         ) : null}
-        {sadrzaj?.tekst ? <Text style={styles.tileText}>{sadrzaj.tekst}</Text> : null}
+        {sadrzaj?.tekst ? <Text numberOfLines={2} style={styles.tileText}>{sadrzaj.tekst}</Text> : null}
         {!sadrzaj?.tekst && !imageUri ? <Text style={styles.tileText}>Sadržaj {id}</Text> : null}
       </>
     );
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom, 12) }]}>
       <Text style={styles.title}>Razvrstaj stavke</Text>
       <Text style={styles.instruction}>Prevuci sličice u grupu kojoj pripadaju.</Text>
 
+      <View style={styles.boardArea}>
       <View style={styles.board}>
         {raspored.grupe.map((grupa) => {
           const stavkeGrupe = dodijeljeneStavke.filter((stavka) => stavka.idGrupe === grupa.id);
@@ -333,18 +339,23 @@ export default function RazvrstavanjeScreen() {
       ) : null}
       {povratnaInfo ? <Text style={styles.feedback} accessibilityLiveRegion="polite">{povratnaInfo}</Text> : null}
       {sviRijeseni ? <Text style={styles.complete}>Bravo! Razvrstao/la si sve stavke.</Text> : null}
+      </View>
+      <View style={styles.footer}>
       <Text style={styles.progress}>Razvrstano: {dodijeljeneStavke.length} / {raspored.stavke.length}</Text>
       {bodovi !== null ? <Text style={styles.progress}>Probni bodovi: {bodovi} / {maksimum}</Text> : <Text style={styles.progress}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
       {porukaBodova ? <Text style={styles.progress}>{porukaBodova}</Text> : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8, backgroundColor: '#9ADFCD' },
+  container: { flex: 1, alignItems: 'center', paddingHorizontal: 12, backgroundColor: '#9ADFCD' },
   title: { color: '#F27C8D', fontFamily: 'Baloo2_700Bold', fontSize: 25, textAlign: 'center' },
   instruction: { maxWidth: 500, marginBottom: 6, color: '#244D43', fontFamily: 'Baloo2_400Regular', fontSize: 14, textAlign: 'center' },
-  board: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 760, gap: 8 },
+  boardArea: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingBottom: 8 },
+  board: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 760, gap: 8 },
+  footer: { alignItems: 'center', alignSelf: 'stretch', paddingTop: 4 },
   itemTile: { alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 14 },
   itemTileDragging: { zIndex: 10, elevation: 8, borderColor: '#7048E8', backgroundColor: '#FFF6B0', shadowColor: '#263B35', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 5 } },
   groupTile: { minWidth: 0, minHeight: 112, padding: 8, backgroundColor: '#F7FFF6', borderWidth: 3, borderColor: '#4B8E72', borderRadius: 16, gap: 6 },
