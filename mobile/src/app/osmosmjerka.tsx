@@ -1,7 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { dohvatiLokalniProfil, procitajOsmosmjerku, sacuvajOsmosmjerku, type LokalniProfil, type PokusajOsmosmjerke } from '../lib/lokalni-rezultati';
+import { napraviProbnuMrezu } from '../lib/probna-mreza';
+import { prikaziVrijeme, useVrijemeIgre } from '../lib/vrijeme-igre';
 
 type PodaciOsmosmjerke = { idAktivnosti: number; mreza: string[][]; rijeci: string[] };
 type Polje = { red: number; kolona: number };
@@ -29,6 +31,12 @@ export default function OsmosmjerkaScreen() {
   const [prikaziPrethodne, setPrikaziPrethodne] = useState(false);
   const [idPokusaja, setIdPokusaja] = useState(noviPokusajId);
   const [statusUpisa, setStatusUpisa] = useState('');
+  const [uspjeh, setUspjeh] = useState('');
+  const animacijaUspjeha = useRef(new Animated.Value(0)).current;
+  const uspjehTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const zavrseno = !!podaci && podaci.rijeci.length > 0 && pronadjene.length === podaci.rijeci.length;
+  const vrijeme = useVrijemeIgre(zavrseno);
+  useEffect(() => () => { if (uspjehTimer.current) clearTimeout(uspjehTimer.current); }, []);
   const provjeravaRef = useRef(false);
   const pocetakRef = useRef<Polje | null>(null);
   const krajRef = useRef<Polje | null>(null);
@@ -97,6 +105,12 @@ export default function OsmosmjerkaScreen() {
       setPronadjene([]);
       setPoruka('');
       setIdPokusaja(noviPokusajId());
+      vrijeme.resetuj();
+      setUspjeh('');
+      if (uspjehTimer.current) clearTimeout(uspjehTimer.current);
+      const nova = podaci && napraviProbnuMrezu(podaci.mreza.length, podaci.mreza[0].length, podaci.rijeci);
+      if (nova) setPodaci(staro => staro ? { ...staro, mreza: nova } : staro);
+      else setPoruka('Nije uspjelo pravljenje nove mreže. Pokušaj ponovo.');
     } catch {
       setStatusUpisa('Rezultat nije sačuvan. Provjeri prostor i postavke uređaja.');
     }
@@ -135,7 +149,7 @@ export default function OsmosmjerkaScreen() {
   const provjeriOdabir = async () => {
     const p = pocetakRef.current;
     const k = krajRef.current;
-    if (!p || !k || !apiUrl || provjeravaRef.current) return;
+    if (!p || !k || !podaci || provjeravaRef.current) return;
     const putanja = odabranaPolja(p, k);
     if (putanja.length === 1 && (p.red !== k.red || p.kolona !== k.kolona)) {
       setPoruka('Odaberi ravnu putanju: vodoravno, uspravno ili dijagonalno.');
@@ -143,34 +157,25 @@ export default function OsmosmjerkaScreen() {
       setKraj(null);
       return;
     }
-    provjeravaRef.current = true;
-    setProvjerava(true);
-    try {
-      const odgovor = await fetch(`${apiUrl}/api/aktivnosti/${id}/osmosmjerka/provjera`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pocetniRed: p.red, pocetnaKolona: p.kolona, krajnjiRed: k.red, krajnjaKolona: k.kolona }),
-      });
-      if (!odgovor.ok) throw new Error('Provjera nije uspjela.');
-      const rezultat: { tacan: boolean; idRijeci: number | null; rijec: string | null } = await odgovor.json();
-      if (rezultat.tacan && rezultat.idRijeci != null && rezultat.rijec) {
-        const idRijeci = rezultat.idRijeci;
-        if (pronadjene.some((r) => r.id === idRijeci)) setPoruka('Tu riječ si već pronašla.');
-        else {
-          setPronadjene((prethodne) => [...prethodne, { id: idRijeci, rijec: rezultat.rijec!, polja: putanja }]);
-          setPoruka('Bravo! Pronašla si riječ.');
-        }
-      } else setPoruka('To nije tražena riječ. Pokušaj ponovo.');
-    } catch {
-      setPoruka('Provjera nije uspjela. Provjeri vezu i pokušaj ponovo.');
-    } finally {
-      setPocetak(null);
-      setKraj(null);
-      pocetakRef.current = null;
-      krajRef.current = null;
-      provjeravaRef.current = false;
-      setProvjerava(false);
-    }
+    const normalizuj = (s: string) => s.toLocaleUpperCase().normalize('NFC');
+    const slova = putanja.map(polje => podaci.mreza[polje.red][polje.kolona]);
+    const naprijed = normalizuj(slova.join(''));
+    const nazad = normalizuj([...slova].reverse().join(''));
+    const odgovarajuce = podaci.rijeci.map((rijec, index) => ({ rijec, index })).filter(r => [naprijed, nazad].includes(normalizuj(r.rijec)));
+    const nova = odgovarajuce.find(r => !pronadjene.some(postoji => postoji.id === r.index));
+    if (nova) {
+      setPronadjene(prethodne => [...prethodne, { id: nova.index, rijec: nova.rijec, polja: putanja }]);
+      setPoruka('Bravo! Pronašla si riječ.');
+      setUspjeh(`⭐ ${nova.rijec} ⭐`);
+      animacijaUspjeha.setValue(0);
+      Animated.spring(animacijaUspjeha, { toValue: 1, useNativeDriver: true }).start();
+      if (uspjehTimer.current) clearTimeout(uspjehTimer.current);
+      uspjehTimer.current = setTimeout(() => setUspjeh(''), 1500);
+    } else setPoruka(odgovarajuce.length ? 'Tu riječ si već pronašla.' : 'To nije tražena riječ. Pokušaj ponovo.');
+    setPocetak(null);
+    setKraj(null);
+    pocetakRef.current = null;
+    krajRef.current = null;
   };
 
   const ucitaj = useCallback(async (signal?: AbortSignal) => {
@@ -202,7 +207,8 @@ export default function OsmosmjerkaScreen() {
     <View style={styles.page}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={() => router.canGoBack() ? router.back() : router.replace('/categories')} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
-        <Text style={styles.title}>Osmosmjerka</Text>
+        <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>Osmosmjerka</Text>
+        <View style={styles.clock} accessibilityLabel={`Vrijeme igre ${prikaziVrijeme(vrijeme.sekunde)}`}><Text style={styles.clockText}>⏱ {prikaziVrijeme(vrijeme.sekunde)}</Text></View>
       </View>
       {ucitavanje ? <View style={styles.center}><ActivityIndicator size="large" color="#238a7b" /><Text style={styles.message}>Učitavamo mrežu...</Text></View> :
         greska ? <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Pokušaj ponovo</Text></Pressable></View> :
@@ -226,6 +232,7 @@ export default function OsmosmjerkaScreen() {
             onResponderGrant={(event) => {
               izmjeriMrezu();
               const polje = poljeNaPoziciji(event.nativeEvent.pageX, event.nativeEvent.pageY);
+              if (polje) vrijeme.zapocni();
               pocetakRef.current = polje;
               krajRef.current = polje;
               setPocetak(polje);
@@ -262,6 +269,7 @@ export default function OsmosmjerkaScreen() {
           {podaci && podaci.rijeci.length > 0 && pronadjene.length === podaci.rijeci.length ? <Text style={styles.wordsTitle}>Bravo! Pronašla si sve riječi!</Text> : null}
           <Pressable accessibilityRole="button" disabled={!profil || provjerava || statusUpisa.startsWith('Čuvamo')} onPress={() => void kreniIspocetka()} style={styles.retry}><Text style={styles.message}>Kreni ispočetka</Text></Pressable>
         </ScrollView>}
+      {uspjeh ? <View pointerEvents="none" style={styles.celebrationOverlay}><Animated.View style={[styles.celebration, { transform: [{ scale: animacijaUspjeha }] }]}><Text style={styles.celebrationText}>{uspjeh}</Text></Animated.View></View> : null}
     </View>
   );
 }
@@ -271,17 +279,22 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   back: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5B3', alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 36, lineHeight: 40, color: '#317e72' },
-  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#FFDAD0', borderRadius: 24, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#80575A', marginRight: 58 },
+  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#FFDAD0', borderRadius: 24, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#80575A' },
+  clock: { minWidth: 76, paddingHorizontal: 7, paddingVertical: 8, borderRadius: 20, backgroundColor: '#FFF3AE', alignItems: 'center' },
+  clockText: { fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#80575A' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   content: { alignItems: 'center', paddingVertical: 24, paddingBottom: 48 },
   message: { fontFamily: 'Baloo2_400Regular', color: '#285F56', textAlign: 'center', fontSize: 18 },
   note: { fontFamily: 'Baloo2_400Regular', color: '#476D65', textAlign: 'center', fontSize: 14, marginVertical: 16 },
   grid: { width: '100%', maxWidth: 440, backgroundColor: '#F5FCF7', padding: 6, borderRadius: 16 },
   row: { flexDirection: 'row' },
-  cell: { flex: 1, aspectRatio: 1, margin: 2, backgroundColor: '#FFF3AE', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  cell: { flex: 1, aspectRatio: 1, margin: 2, backgroundColor: '#F2F58C', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   selected: { backgroundColor: '#F6AFA6' },
   found: { backgroundColor: '#9EDCC0' },
   letter: { fontFamily: 'Baloo2_700Bold', fontSize: 24, color: '#25665B' },
   wordsTitle: { fontFamily: 'Baloo2_700Bold', color: '#25665B', fontSize: 20, marginTop: 22 },
   retry: { backgroundColor: '#FFF3AE', borderRadius: 20, paddingHorizontal: 20, paddingVertical: 10, marginTop: 18 },
+  celebrationOverlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, zIndex: 30, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  celebration: { maxWidth: '100%', backgroundColor: '#FFF3AE', borderRadius: 22, paddingHorizontal: 24, paddingVertical: 12, borderWidth: 3, borderColor: '#F7C7B8' },
+  celebrationText: { color: '#25665B', fontFamily: 'Baloo2_700Bold', fontSize: 22, textAlign: 'center' },
 });

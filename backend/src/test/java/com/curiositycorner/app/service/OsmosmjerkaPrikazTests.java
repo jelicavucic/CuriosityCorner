@@ -72,9 +72,13 @@ class OsmosmjerkaPrikazTests {
         when(nivo.getIgrica()).thenReturn(igra);
         when(igra.getStatus()).thenReturn("AKTIVNA");
         when(osmosmjerke.findById(1L)).thenReturn(Optional.of(mreza));
+        when(mreza.getMreza()).thenReturn(List.of(List.of("P", "A", "S", "P", "A", "S")));
         when(rijeci.findByIdAktivnostiOrderByIdAsc(1L)).thenReturn(List.of(rijec));
         assertTrue(service.provjeriPutanju(1L, 0, 0, 0, 2).tacan());
         assertTrue(service.provjeriPutanju(1L, 0, 2, 0, 0).tacan());
+        assertTrue(service.provjeriPutanju(1L, 0, 3, 0, 5).tacan());
+        assertTrue(service.provjeriPutanju(1L, 0, 5, 0, 3).tacan());
+        assertFalse(service.provjeriPutanju(1L, 0, 0, 1, 2).tacan());
         var netacan = service.provjeriPutanju(1L, 0, 0, 0, 1);
         assertFalse(netacan.tacan());
         assertNull(netacan.rijec());

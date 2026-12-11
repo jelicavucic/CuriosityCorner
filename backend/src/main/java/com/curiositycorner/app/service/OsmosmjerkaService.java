@@ -58,13 +58,33 @@ public class OsmosmjerkaService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public RezultatPoteza provjeriPutanju(Long id, int pocetniRed, int pocetnaKolona, int krajnjiRed, int krajnjaKolona) {
-        // Ponovo provjeravamo tip i status, kao i pri učitavanju igre.
-        prikazZaIgru(id);
+        // Provjeravamo stvarna slova na odabranoj ravnoj putanji, uključujući
+        // slučajne dodatne pojave tražene riječi u sačuvanoj mreži.
+        var prikaz = prikazZaIgru(id);
+        var mreza = prikaz.mreza();
+        int dr = krajnjiRed - pocetniRed, dk = krajnjaKolona - pocetnaKolona;
+        if (mreza == null || mreza.isEmpty() || pocetniRed < 0 || krajnjiRed < 0
+                || pocetniRed >= mreza.size() || krajnjiRed >= mreza.size()
+                || pocetnaKolona < 0 || krajnjaKolona < 0
+                || pocetnaKolona >= mreza.get(pocetniRed).size() || krajnjaKolona >= mreza.get(krajnjiRed).size()
+                || (dr != 0 && dk != 0 && Math.abs(dr) != Math.abs(dk))) {
+            return new RezultatPoteza(false, null, null);
+        }
+        int duzina = Math.max(Math.abs(dr), Math.abs(dk));
+        StringBuilder naprijed = new StringBuilder(), nazad = new StringBuilder();
+        for (int i = 0; i <= duzina; i++) {
+            int red = pocetniRed + Integer.signum(dr) * i;
+            int kolona = pocetnaKolona + Integer.signum(dk) * i;
+            if (kolona >= mreza.get(red).size()) return new RezultatPoteza(false, null, null);
+            int obrnutiRed = krajnjiRed - Integer.signum(dr) * i;
+            int obrnutaKolona = krajnjaKolona - Integer.signum(dk) * i;
+            if (obrnutaKolona >= mreza.get(obrnutiRed).size()) return new RezultatPoteza(false, null, null);
+            naprijed.append(mreza.get(red).get(kolona));
+            nazad.append(mreza.get(obrnutiRed).get(obrnutaKolona));
+        }
         return rijeci.findByIdAktivnostiOrderByIdAsc(id).stream()
-                .filter(r -> (r.getPocetniRed() == pocetniRed && r.getPocetnaKolona() == pocetnaKolona
-                        && r.getKrajnjiRed() == krajnjiRed && r.getKrajnjaKolona() == krajnjaKolona)
-                        || (r.getPocetniRed() == krajnjiRed && r.getPocetnaKolona() == krajnjaKolona
-                        && r.getKrajnjiRed() == pocetniRed && r.getKrajnjaKolona() == pocetnaKolona))
+                .filter(r -> normalizuj(r.getRijec()).equals(normalizuj(naprijed.toString()))
+                        || normalizuj(r.getRijec()).equals(normalizuj(nazad.toString())))
                 .findFirst().map(r -> new RezultatPoteza(true, r.getId(), r.getRijec()))
                 .orElse(new RezultatPoteza(false, null, null));
     }
