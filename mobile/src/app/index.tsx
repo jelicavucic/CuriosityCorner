@@ -1,8 +1,47 @@
-import { useRouter } from 'expo-router';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { mobilniApi } from '../mobilni-api';
+
+let provjerenaPocetnaSesija = false;
 
 export default function HomeScreen() {
   const router = useRouter();
+  const [provjeravaSesiju, setProvjeravaSesiju] = useState(!provjerenaPocetnaSesija);
+
+  useFocusEffect(useCallback(() => {
+    if (provjerenaPocetnaSesija) return;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    let fokusiran = true;
+
+    void mobilniApi('/api/auth/session', { signal: controller.signal })
+      .then((odgovor) => {
+        if (fokusiran && odgovor.ok) {
+          provjerenaPocetnaSesija = true;
+          setProvjeravaSesiju(false);
+          router.replace('/login');
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timeout);
+        if (!fokusiran) return;
+        provjerenaPocetnaSesija = true;
+        setProvjeravaSesiju(false);
+      });
+
+    return () => {
+      fokusiran = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [router]));
+
+  if (provjeravaSesiju) {
+    return <View style={styles.container}><ActivityIndicator accessibilityLabel="Provjera prijave" /></View>;
+  }
 
   return (
     <View style={styles.container}>

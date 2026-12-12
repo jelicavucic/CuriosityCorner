@@ -7,8 +7,10 @@ const katalogRute = new Map([
 ]);
 
 config.server.enhanceMiddleware = (middleware) => async (request, response, next) => {
-  const putanja = katalogRute.get(request.url);
-  if (request.method !== 'GET' || !putanja) {
+  const katalog = request.method === 'GET' && katalogRute.get(request.url);
+  const mobilna = /^\/mobilni-api(\/api\/(?:auth\/(?:csrf|session|login|logout)|registracija\/email\/(?:posalji-kod|potvrdi-kod)|igraci(?:\/\d+\/avatar)?))$/.exec(request.url);
+  const putanja = katalog || mobilna?.[1];
+  if (!putanja) {
     return middleware(request, response, next);
   }
 
@@ -18,14 +20,26 @@ config.server.enhanceMiddleware = (middleware) => async (request, response, next
       response.writeHead(503).end();
       return;
     }
+    const headers = {};
+    for (const ime of ['content-type', 'cookie', 'x-csrf-token']) {
+      if (mobilna && request.headers[ime]) headers[ime] = request.headers[ime];
+    }
+    const imaTijelo = !['GET', 'HEAD'].includes(request.method);
     const rezultat = await fetch(new URL(putanja, apiUrl), {
-      signal: AbortSignal.timeout(10000),
+      method: request.method,
+      headers,
+      ...(imaTijelo && { body: request, duplex: 'half' }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(20000),
     });
     const tijelo = Buffer.from(await rezultat.arrayBuffer());
-    response.writeHead(rezultat.status, {
+    const zaglavlja = {
       'Content-Type': rezultat.headers.get('content-type') ?? 'application/json',
       'Cache-Control': 'no-store',
-    }).end(tijelo);
+    };
+    const sesija = mobilna && rezultat.headers.get('set-cookie');
+    if (sesija) zaglavlja['Set-Cookie'] = sesija;
+    response.writeHead(rezultat.status, zaglavlja).end(tijelo);
   } catch {
     response.writeHead(502).end();
   }

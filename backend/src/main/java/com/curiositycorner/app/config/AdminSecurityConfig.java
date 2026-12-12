@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -48,11 +49,17 @@ public class AdminSecurityConfig {
         RequestMatcher zasticeneRute = zasticeneRute();
         var putanje = withDefaults();
         RequestMatcher mobilneRute = new OrRequestMatcher(
+                putanje.matcher("/api/registracija"),
+                putanje.matcher("/api/igraci"),
+                putanje.matcher("/api/igraci/{id}/avatar"),
+                putanje.matcher("/api/auth/logout"),
+                putanje.matcher("/api/auth/session"),
                 putanje.matcher("/api/pokusaji-igre/**"),
                 putanje.matcher("/api/pokusaji-aktivnosti/**"),
                 putanje.matcher("/api/igraci/{id}/napredak"),
                 putanje.matcher("/api/igraci/{id}/pokusaji-igre"));
         return http
+                .cors(Customizer.withDefaults())
                 .securityContext(context -> context.securityContextRepository(contexts))
                 .requestCache(cache -> cache.disable())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(
@@ -65,6 +72,8 @@ public class AdminSecurityConfig {
                         .anyRequest().permitAll())
                 .csrf(csrf -> csrf.requireCsrfProtectionMatcher(new OrRequestMatcher(
                         putanje.matcher(HttpMethod.POST, "/api/admin/auth/login"),
+                        putanje.matcher(HttpMethod.POST, "/api/auth/login"),
+                        putanje.matcher(HttpMethod.POST, "/api/registracija/email/potvrdi-kod"),
                         request -> (zasticeneRute.matches(request) || mobilneRute.matches(request))
                                 && !HttpMethod.GET.matches(request.getMethod())
                                 && !HttpMethod.HEAD.matches(request.getMethod())

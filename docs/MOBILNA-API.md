@@ -78,7 +78,7 @@ Ove rute trenutno vraćaju liste za filtriranje u aplikaciji. Na primjer, ako je
 
 ## Pokušaji i napredak
 
-Sve rute u ovoj sekciji zahtijevaju Spring Security identitet običnog korisnika s ulogom ROLE_KORISNIK. Buduća mobilna prijava treba postaviti principal MobilniKorisnik s ID-em naloga iz baze i dogovoriti prijenos sesije ili tokena s klijentom. Za sesiju se zadržava CSRF zaštita pri upisu. ID igrača u zahtjevu služi za izbor profila. Server provjerava vlasništvo i za tuđi profil ili pokušaj vraća 404. Bez mobilnog identiteta zahtjevi su odbijeni.
+Sve rute u ovoj sekciji zahtijevaju sesiju običnog korisnika s ulogom ROLE_KORISNIK. Klijent najprije zatraži `GET /api/auth/csrf`, a zatim pošalje `POST /api/auth/login` s poljima `email` i `lozinka`, sesijskim kolačićem i CSRF zaglavljem iz odgovora. Nakon prijave treba zatražiti novi CSRF token za upis. ID igrača u zahtjevu služi za izbor profila. Server provjerava vlasništvo i za tuđi profil ili pokušaj vraća 404.
 
 | Primjer zahtjeva | Uspješan odgovor |
 | --- | --- |

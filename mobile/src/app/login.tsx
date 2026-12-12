@@ -1,14 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File, Paths } from 'expo-file-system';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
+import { apiUrl, mobilniApi, provjeriOdgovor } from '../mobilni-api';
 
-const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
-
-const profilesKey = 'curiosity-corner:profiles:v1';
-let pendingProfilesWrite: Promise<void> = Promise.resolve();
+const skriveniProfiliKey = 'curiosity-corner:skriveni-profili:v1';
+const boje = ['#F27C8D', '#4472C4', '#3CB878', '#F2A93B', '#9B59B6'];
 
 type Avatar = {
   id: number;
@@ -88,89 +87,87 @@ type Profile = {
   name: string;
   color: string;
   avatar: Avatar | null;
-  idIgraca?: string;
+  idIgraca: string;
 } | null;
 
-function sacuvajProfile(profiles: Profile[]) {
-  const snapshot = JSON.stringify(profiles);
-  const upis = pendingProfilesWrite.then(() => AsyncStorage.setItem(profilesKey, snapshot));
-  pendingProfilesWrite = upis.catch(() => {});
-  return upis;
-}
+type ProfilIzBaze = { idIgraca: string; ime: string; avatar: Avatar | null };
 
 export default function LoginScreen() {
   const router = useRouter();
 
-  const { noviNalog, noviIdIgraca } = useLocalSearchParams<{
-    noviNalog?: string | string[];
-    noviIdIgraca?: string | string[];
-  }>();
-
-  // 5 mesta u petouglu: 3 postojeća naloga (bez avatara na početku) + 2 prazna mesta
-  const [profiles, setProfiles] = useState<Profile[]>([
-    { name: 'Marija', color: '#F27C8D', avatar: null },
-    { name: 'Milan', color: '#4472C4', avatar: null },
-    { name: 'Jakov', color: '#3CB878', avatar: null },
-    null,
-    null,
-  ]);
-
+  const [profiles, setProfiles] = useState<Profile[]>(Array(5).fill(null));
   const [profilesReady, setProfilesReady] = useState(false);
+  const [prijavljen, setPrijavljen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [lozinka, setLozinka] = useState('');
+  const [prijavaUToku, setPrijavaUToku] = useState(false);
   const [profilesError, setProfilesError] = useState<string | null>(null);
   const [brisanjeIndex, setBrisanjeIndex] = useState<number | null>(null);
   const [briseSe, setBriseSe] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    pendingProfilesWrite
-      .then(() => AsyncStorage.getItem(profilesKey))
-      .then((savedProfiles) => {
-        if (cancelled) return;
-        if (savedProfiles !== null) setProfiles(JSON.parse(savedProfiles));
-        setProfilesReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setProfilesError('Sačuvani profili se nisu mogli učitati.');
-      });
-
-    return () => { cancelled = true; };
+  const ucitajProfile = useCallback(async (signal?: AbortSignal) => {
+    const odgovor = await mobilniApi('/api/igraci', { signal });
+    if (signal?.aborted) return;
+    if (odgovor.status === 401 || odgovor.status === 403) {
+      setPrijavljen(false);
+      setProfiles(Array(5).fill(null));
+      setProfilesReady(true);
+      return;
+    }
+    await provjeriOdgovor(odgovor, 'Profili se nisu mogli učitati.');
+    const podaci: ProfilIzBaze[] = await odgovor.json();
+    const skriveni: string[] = JSON.parse(await AsyncStorage.getItem(skriveniProfiliKey) ?? '[]');
+    const prikazani = podaci.filter((profil) => !skriveni.includes(profil.idIgraca));
+    if (signal?.aborted) return;
+    setProfiles(boje.map((color, indeks) => {
+      const profil = prikazani[indeks];
+      return profil ? { name: profil.ime, color, avatar: profil.avatar, idIgraca: profil.idIgraca } : null;
+    }));
+    setPrijavljen(true);
+    setProfilesReady(true);
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!profilesReady) return;
+  useFocusEffect(useCallback(() => {
+    const controller = new AbortController();
+    setProfilesReady(false);
+    setProfilesError(null);
+    void ucitajProfile(controller.signal).catch(() => {
+      if (controller.signal.aborted) return;
+      setProfilesReady(true);
+      setPrijavljen(false);
+      setProfiles(Array(5).fill(null));
+      setProfilesError('Profili se nisu mogli učitati. Provjeri vezu s backendom.');
+    });
+    return () => controller.abort();
+  }, [ucitajProfile]));
 
-      // noviNalog moze biti string, niz ili undefined - normalizuj
-      const ime = Array.isArray(noviNalog) ? noviNalog[0] : noviNalog;
-      const idIgraca = Array.isArray(noviIdIgraca) ? noviIdIgraca[0] : noviIdIgraca;
+  const prijaviSe = async () => {
+    if (prijavaUToku || !email.trim() || !lozinka) return;
+    setPrijavaUToku(true);
+    setProfilesError(null);
+    try {
+      const odgovor = await mobilniApi('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), lozinka }),
+      });
+      await provjeriOdgovor(odgovor, 'Prijava trenutno nije uspjela.');
+      setLozinka('');
+      await ucitajProfile();
+    } catch (greska) {
+      setProfilesError(greska instanceof Error ? greska.message : 'Prijava trenutno nije uspjela.');
+    } finally {
+      setPrijavaUToku(false);
+    }
+  };
 
-      if (ime && ime.trim().length > 0) {
-        const praznoMesto = profiles.findIndex((profil) => profil === null);
-        const postoji = profiles.some((profil) => idIgraca ? profil?.idIgraca === idIgraca : profil?.name === ime.trim());
-        if (praznoMesto !== -1 && !postoji) {
-          const boje = ['#F27C8D', '#4472C4', '#3CB878', '#F2A93B', '#9B59B6'];
-          const novi = [...profiles];
-          novi[praznoMesto] = {
-            name: ime.trim(),
-            color: boje[praznoMesto],
-            avatar: null,
-            idIgraca,
-          };
-          setProfiles(novi);
-          void sacuvajProfile(novi)
-            .then(() => setProfilesError(null))
-            .catch(() => setProfilesError('Profil se nije mogao sačuvati na uređaju.'));
-        } else if (!postoji) {
-          setProfilesError('Nalog je upisan u bazu. Ukloni jedan profil da oslobodiš mjesto u petouglu.');
-          return;
-        }
-
-        // ocisti parametar da se profil ne bi ponovo dodao pri sledecem fokusu
-        router.setParams({ noviNalog: undefined, noviIdIgraca: undefined });
-      }
-    }, [noviNalog, noviIdIgraca, profiles, profilesReady, router])
-  );
+  const dodajProfil = () => {
+    if (!profilesReady || !prijavljen) return;
+    if (profiles.every(Boolean)) {
+      setProfilesError('Ukloni jedan profil iz prikaza da oslobodiš mjesto.');
+      return;
+    }
+    router.push('/signup');
+  };
 
   const [avatarModalVisible, setAvatarModalVisible] = useState(false);
   const [avatarPickIndex, setAvatarPickIndex] = useState<number | null>(null);
@@ -228,8 +225,11 @@ export default function LoginScreen() {
     savingProfile.current = true;
     setAvatarSaveError(false);
     try {
-      await sacuvajSlikuAvatara(avatar.putanjaSlike);
-      await sacuvajProfile(noviProfili);
+      const odgovor = await mobilniApi(`/api/igraci/${profil.idIgraca}/avatar`, {
+        method: 'PUT',
+        body: JSON.stringify({ idAvatara: avatar.id }),
+      });
+      await provjeriOdgovor(odgovor, 'Avatar se nije mogao sačuvati.');
       setProfiles(noviProfili);
       setProfilesError(null);
       setAvatarModalVisible(false);
@@ -246,7 +246,7 @@ export default function LoginScreen() {
 
     if (!profil) {
       // Nema naloga na ovom mestu -> kreiranje novog naloga
-      router.push('/signup');
+      dodajProfil();
       return;
     }
 
@@ -260,14 +260,14 @@ export default function LoginScreen() {
   };
 
   const obrisiProfil = async () => {
-    if (brisanjeIndex === null || savingProfile.current || !profiles[brisanjeIndex]) return;
-    const noviProfili = [...profiles];
-    noviProfili[brisanjeIndex] = null;
+    const profil = brisanjeIndex === null ? null : profiles[brisanjeIndex];
+    if (!profil || savingProfile.current) return;
     savingProfile.current = true;
     setBriseSe(true);
     try {
-      await sacuvajProfile(noviProfili);
-      setProfiles(noviProfili);
+      const skriveni: string[] = JSON.parse(await AsyncStorage.getItem(skriveniProfiliKey) ?? '[]');
+      await AsyncStorage.setItem(skriveniProfiliKey, JSON.stringify([...skriveni, profil.idIgraca]));
+      await ucitajProfile();
       setProfilesError(null);
       setBrisanjeIndex(null);
     } catch {
@@ -293,12 +293,28 @@ export default function LoginScreen() {
 
       <Image source={require('@/assets/images/bear.png')} style={styles.bearStyle} resizeMode="contain" />
 
-      <TouchableOpacity style={styles.addButton} onPress={() => router.push('/signup')}>
+      {prijavljen && <TouchableOpacity style={styles.addButton} onPress={dodajProfil}>
         <Image source={require('../../assets/images/add.png')} style={styles.addIcon} resizeMode="contain" />
-      </TouchableOpacity>
+      </TouchableOpacity>}
 
       <View style={styles.card}>
         {profilesError && <Text style={styles.avatarMessage}>{profilesError}</Text>}
+        {!profilesReady ? <ActivityIndicator /> : !prijavljen ? (
+          <View style={styles.formaPrijave}>
+            <TextInput style={styles.unosPrijave} accessibilityLabel="E-mail" placeholder="E-mail"
+              value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none"
+              autoComplete="email" />
+            <TextInput style={styles.unosPrijave} accessibilityLabel="Lozinka" placeholder="Lozinka"
+              value={lozinka} onChangeText={setLozinka} secureTextEntry autoComplete="current-password"
+              onSubmitEditing={prijaviSe} />
+            <TouchableOpacity style={styles.createButton} onPress={prijaviSe} disabled={prijavaUToku}>
+              <Text style={styles.createButtonText}>{prijavaUToku ? 'Prijava…' : 'Prijavi se'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push('/signUpFirst')}>
+              <Text style={styles.avatarMessage}>Registruj nalog ili potvrdi e-mail</Text>
+            </TouchableOpacity>
+          </View>
+        ) : <>
         <View style={styles.pentagonContainer}>
 
           {/* Linije koje povezuju krugove u oblik petougla */}
@@ -385,9 +401,10 @@ export default function LoginScreen() {
           })}
         </View>
 
-        <TouchableOpacity style={styles.createButton} onPress={() => router.push('/signup')}>
-          <Text style={styles.createButtonText}>Kreiraj novi nalog</Text>
+        <TouchableOpacity style={styles.createButton} onPress={dodajProfil}>
+          <Text style={styles.createButtonText}>Kreiraj novi profil</Text>
         </TouchableOpacity>
+        </>}
       </View>
 
       <Modal
@@ -458,6 +475,20 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+  formaPrijave: {
+    width: '100%',
+    gap: 12,
+    alignItems: 'center',
+  },
+  unosPrijave: {
+    width: '90%',
+    borderWidth: 1,
+    borderColor: '#F27C8D',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    backgroundColor: '#fff',
+  },
   deleteBadge: {
     position: 'absolute',
     zIndex: 2,

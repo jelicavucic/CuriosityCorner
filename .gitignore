@@ -33,6 +33,7 @@ yarn-error.*
 
 # Environment & Local Configuration
 .env*.local
+.sessions/
 *.pem
 *.tsbuildinfo
 

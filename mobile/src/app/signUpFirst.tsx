@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+import { apiUrl, mobilniApi } from '../mobilni-api';
 
 export default function SignUpFirst() {
   const router = useRouter();
@@ -39,18 +39,20 @@ export default function SignUpFirst() {
     setGreska('');
     try {
       const putanja = potvrda ? 'potvrdi-kod' : 'posalji-kod';
-      const odgovor = await fetch(`${apiUrl}/api/registracija/email/${putanja}`, {
+      const odgovor = await mobilniApi(`/api/registracija/email/${putanja}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(potvrda ? { zahtjevId, kod } : { email: adresa, lozinka }),
-      });
+      }, potvrda);
       if (!odgovor.ok) {
         if (odgovor.status === 404 || odgovor.status === 405) {
-          setGreska('Registracija e-mailom još nije dostupna na povezanom backendu.');
+          setGreska(`Backend na ${apiUrl} nema rutu za registraciju e-mailom. Provjeri EXPO_PUBLIC_API_URL i pokreni ažurirani backend.`);
           return;
         }
         const problem = await odgovor.json().catch(() => null);
-        setGreska(typeof problem?.detail === 'string' ? problem.detail : 'Zahtjev nije uspio. Pokušaj ponovo.');
+        setGreska(typeof problem?.detail === 'string'
+          ? problem.detail
+          : `${potvrda ? 'Potvrda koda' : 'Slanje koda'} nije uspjela (HTTP ${odgovor.status}).`);
         return;
       }
 
@@ -66,8 +68,10 @@ export default function SignUpFirst() {
       }
       setZahtjevId(rezultat.zahtjevId);
       setLozinka('');
-    } catch {
-      setGreska('Provjeri vezu s backendom i pokušaj ponovo.');
+    } catch (greska) {
+      setGreska(greska instanceof Error && greska.message.startsWith('Expo')
+        ? greska.message
+        : `Veza s backendom na ${apiUrl} nije uspjela. Provjeri da je backend pokrenut. Ako koristiš telefon, poveži ga na isti Wi-Fi kao računar.`);
     } finally {
       zahtjevUToku.current = false;
       setSaljeSe(false);

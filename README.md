@@ -17,6 +17,11 @@ U MySQL Workbenchu za novu bazu redom izvršiti:
 
 1. `database/schema.sql`
 2. `database/seed.sql`
+3. `database/registracija-email.sql`
+
+Za postojeću bazu izvrši samo `database/registracija-email.sql`. Migracija dodaje
+potvrdu adrese i polja profila koja nedostaju. Postojeći korisnici potvrđuju
+adresu kroz registraciju koristeći svoju trenutnu lozinku.
 
 
 ### Backend
@@ -31,6 +36,17 @@ mvnw.cmd spring-boot:run
 ```
 Backend je dostupan na `http://localhost:8080`. Ako ga ponovo pokrećeš u novom CMD prozoru, ponovo postavi podatke za bazu.
 Za MySQL na drugoj adresi ili portu možeš postaviti `DB_URL` na odgovarajući JDBC URL.
+
+Za stvarno slanje koda podesi `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`
+i `SMTP_FROM` prije pokretanja backenda. Zadane postavke koriste port 587,
+SMTP autentifikaciju i STARTTLS. Ako servis koristi drugi port, podesi `SMTP_PORT`.
+Za Expo Web lokalno koristi isti naziv hosta za frontend i API, npr. `localhost`
+na oba porta. Dodatne origin adrese podesi kroz `MOBILE_WEB_ORIGINS`.
+
+Na početnom ekranu odaberi **Registruj se**, potvrdi šestocifreni kod iz
+e-maila, pa se prijavi istom adresom i lozinkom. Iz ekrana profila odaberi
+**Kreiraj novi profil**. Nakon ponovne prijave aplikacija učitava profile i
+njihove avatare iz baze.
 
 ### Admin frontend
 
