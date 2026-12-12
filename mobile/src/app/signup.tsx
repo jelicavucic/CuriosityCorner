@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { mobilniApi, provjeriOdgovor } from '../mobilni-api';
 
 const ageGroups = [
   { id: '4_5', naziv: '4 - 5 godina' },
@@ -8,7 +9,6 @@ const ageGroups = [
   { id: '8_9', naziv: '8 - 9 godina' },
   { id: '10_PLUS', naziv: '10 + godina' },
 ];
-const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 
 
 export default function SignupScreen() {
@@ -18,42 +18,49 @@ export default function SignupScreen() {
   const [selectedAge, setSelectedAge] = useState<string | null>(null);
   const [greska, setGreska] = useState<string>();
   const [saljeSe, setSaljeSe] = useState(false);
+  const [dozvoljen, setDozvoljen] = useState(false);
   const zahtjevUToku = useRef(false);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void mobilniApi('/api/igraci', { signal: controller.signal })
+      .then(async (odgovor) => {
+        if (controller.signal.aborted) return;
+        if (odgovor.status === 401 || odgovor.status === 403) {
+          router.replace('/login');
+          return;
+        }
+        await provjeriOdgovor(odgovor, 'Prijava se nije mogla provjeriti.');
+        setDozvoljen(true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setGreska('Prijava se nije mogla provjeriti.');
+      });
+    return () => controller.abort();
+  }, [router]);
+
   const handleRegister = async () => {
-    if (zahtjevUToku.current) return;
+    if (zahtjevUToku.current || !dozvoljen) return;
     if (!name.trim() || !username.trim() || !selectedAge) {
       setGreska('Unesi sva polja i odaberi uzrast. ');
       return;
     }
-    if (!apiUrl) {
-      setGreska('Adresa backenda nije podešena.');
-      return;
-    }
-
     zahtjevUToku.current = true;
     setSaljeSe(true);
     setGreska(undefined);
     try {
-      const odgovor = await fetch(`${apiUrl}/api/registracija`, {
+      const odgovor = await mobilniApi('/api/igraci', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ime: name.trim(), korisnickoIme: username.trim(), email: email.trim(),
-           grupaUzrasta: selectedAge }),
+        body: JSON.stringify({ ime: name.trim(), korisnickoIme: username.trim(), grupaUzrasta: selectedAge }),
       });
-      if (odgovor.status !== 201) {
-        if (odgovor.status === 404 || odgovor.status === 405) {
-          setGreska('Registracija još nije dostupna na povezanom backendu.');
-          return;
-        }
-        const problem = await odgovor.json().catch(() => null);
-        setGreska(problem?.detail ?? 'Registracija trenutno nije uspjela. Pokušaj ponovo.');
+      if (odgovor.status === 401 || odgovor.status === 403) {
+        router.replace('/login');
         return;
       }
-      const { korisnickoIme, idIgraca }: { korisnickoIme: string; idIgraca: string } = await odgovor.json();
-      router.replace({ pathname: '/login', params: { noviNalog: korisnickoIme, noviIdIgraca: idIgraca } });
-    } catch {
-      setGreska('Registracija trenutno nije uspjela. Provjeri vezu i pokušaj ponovo.');
+      await provjeriOdgovor(odgovor, 'Profil trenutno nije moguće kreirati.');
+      router.replace('/login');
+    } catch (greska) {
+      setGreska(greska instanceof Error ? greska.message : 'Profil trenutno nije moguće kreirati.');
     } finally {
       zahtjevUToku.current = false;
       setSaljeSe(false);
@@ -109,6 +116,7 @@ export default function SignupScreen() {
           placeholder="Korisničko ime:"
           value={username}
           onChangeText={setUsername}
+          maxLength={20}
         />
 
 
@@ -125,8 +133,8 @@ export default function SignupScreen() {
         ))}
 
         {greska && <Text accessibilityRole="alert" style={styles.greska}>{greska}</Text>}
-        <TouchableOpacity style={styles.signupButton} onPress={handleRegister} disabled={saljeSe}>
-          <Text style={styles.signupButtonText}>{saljeSe ? 'Spremanje…' : 'Kreiraj nalog'}</Text>
+        <TouchableOpacity style={styles.signupButton} onPress={handleRegister} disabled={saljeSe || !dozvoljen}>
+          <Text style={styles.signupButtonText}>{saljeSe ? 'Spremanje…' : 'Kreiraj profil'}</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
