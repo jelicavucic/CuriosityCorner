@@ -13,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { apiUrl } from '../mobilni-api';
 
 type Kategorija = {
   id: number;
@@ -29,7 +30,6 @@ type Igrica = {
   status: string;
 };
 
-const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 const katalogApi = Platform.OS === 'web' && __DEV__ ? '/katalog-api' : apiUrl && `${apiUrl}/api`;
 
 const slike = {

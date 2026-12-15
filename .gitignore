@@ -33,6 +33,7 @@ yarn-error.*
 
 # Environment & Local Configuration
 .env*.local
+.sessions/
 *.pem
 *.tsbuildinfo
 
@@ -69,3 +70,6 @@ HELP.md
 /dist/
 /nbdist/
 /.nb-gradle/
+
+# PowerShell cache
+**/Microsoft/Windows/PowerShell/

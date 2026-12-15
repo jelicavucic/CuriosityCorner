@@ -18,8 +18,8 @@ function upisiRedom<T>(posao: () => Promise<T>): Promise<T> {
   return sljedeci;
 }
 
-export async function odaberiLokalniProfil(index: number, ime: string) {
-  const profil: LokalniProfil = { id: `mjesto-${index}:${ime}`, ime };
+export async function odaberiLokalniProfil(idIgraca: string, ime: string) {
+  const profil: LokalniProfil = { id: `igrac:${idIgraca}`, ime };
   await AsyncStorage.setItem(AKTIVNI_PROFIL, JSON.stringify(profil));
 }
 

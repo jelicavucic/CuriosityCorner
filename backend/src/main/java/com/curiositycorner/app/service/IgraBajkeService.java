@@ -1,0 +1,76 @@
+package com.curiositycorner.app.service;
+
+import com.curiositycorner.app.dto.bajka.*;
+import com.curiositycorner.app.dto.pokusaj.PotezResponse;
+import com.curiositycorner.app.entity.PregledBajke;
+import com.curiositycorner.app.exception.ApiException;
+import com.curiositycorner.app.repository.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import static com.curiositycorner.app.service.PokusajIgreService.provjeriOtvoren;
+import static org.springframework.http.HttpStatus.*;
+
+@Service
+public class IgraBajkeService {
+    static final String VRSTA_ZAVRSETKA = "zavrsetak-bajke";
+
+    private final PokusajAktivnostiService pokusaji;
+    private final PokusajIgreRepository igre;
+    private final PokusajAktivnostiRepository pokusajiRepo;
+    private final BajkaRepository bajke;
+    private final PregledBajkeRepository pregledi;
+    private final PristupIgraca pristup;
+
+    public IgraBajkeService(PokusajAktivnostiService pokusaji, PokusajIgreRepository igre,
+                            PokusajAktivnostiRepository pokusajiRepo, BajkaRepository bajke,
+                            PregledBajkeRepository pregledi, PristupIgraca pristup) {
+        this.pokusaji = pokusaji;
+        this.igre = igre;
+        this.pokusajiRepo = pokusajiRepo;
+        this.bajke = bajke;
+        this.pregledi = pregledi;
+        this.pristup = pristup;
+    }
+
+    @Transactional(readOnly = true)
+    public BajkaZaIgranjeResponse dohvati(long id) {
+        long idAktivnosti = pokusaji.dohvati(id).idAktivnosti(); // provjerava vlasnika profila
+        var bajka = bajke.findById(idAktivnosti)
+                .orElseThrow(() -> new ApiException(NOT_FOUND, "Bajka nije pronađena."));
+        var pregled = pregledi.findById(id).orElse(null);
+        return new BajkaZaIgranjeResponse(bajka.getNaslov(), bajka.getTekst(), bajka.getPutanjaNaslovneSlike(),
+                bajka.getPutanjaAudioZapisa(), pregled == null ? 0 : pregled.getPosljednjaPozicijaSekunde(),
+                pregled != null && pregled.isZavrseno());
+    }
+
+    /** Upisuje poziciju za nastavak. Isti zahtjev ponovljen je bezopasan (zamjena vrijednosti). */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PregledBajkeResponse spremiPoziciju(long id, PregledBajkeRequest zahtjev) {
+        var igra = igre.zakljucajZaAktivnost(id).orElseThrow(PokusajIgreService::nijePronadjen);
+        pristup.provjeri(igra.getIdIgraca());
+        var pokusaj = pokusajiRepo.findById(id).orElseThrow(PokusajIgreService::nijePronadjen);
+        provjeriOtvoren(igra);
+        if (pokusaj.getVrijemeZavrsetka() != null) throw new ApiException(CONFLICT, "Aktivnost je završena.");
+        bajke.findById(pokusaj.getIdAktivnosti())
+                .orElseThrow(() -> new ApiException(BAD_REQUEST, "Aktivnost nije bajka."));
+
+        var pregled = pregledi.findById(id).orElseGet(() -> new PregledBajke(id));
+        pregled.postaviPoziciju(zahtjev.posljednjaPozicijaSekunde());
+        pregledi.save(pregled);
+        return new PregledBajkeResponse(pregled.getPosljednjaPozicijaSekunde());
+    }
+
+    /** Završetak donosi puni broj bodova aktivnosti (pravilo za potvrdu s timom). */
+    public PotezResponse zavrsetak(long id, ZavrsetakBajkeRequest zahtjev) {
+        return pokusaji.evidentirajPotez(id, zahtjev.idZahtjeva(), VRSTA_ZAVRSETKA, "zavrseno", kontekst -> {
+            bajke.findById(kontekst.idAktivnosti())
+                    .orElseThrow(() -> new ApiException(BAD_REQUEST, "Aktivnost nije bajka."));
+            var pregled = pregledi.findById(id).orElseGet(() -> new PregledBajke(id));
+            pregled.oznaciZavrsenim();
+            pregledi.save(pregled);
+            return new PokusajAktivnostiService.ProvjerenRezultat(true, kontekst.maksimalniBodovi(), true);
+        });
+    }
+}

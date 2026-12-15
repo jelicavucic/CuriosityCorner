@@ -17,6 +17,7 @@ export default function RootLayout() {
       <Stack.Screen name="index" options={{ title: 'Curiosity Corner' }} />
       <Stack.Screen name="login" options={{ title: 'Prijava' }} />
       <Stack.Screen name="signup" options={{ title: 'Registracija' }} />
+      <Stack.Screen name="signUpFirst" options={{ title: 'Registracija e-mailom' }} />
     </Stack>
   );
 }

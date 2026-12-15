@@ -236,7 +236,7 @@ COLLATE = utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS `curiosity_corner`.`igrac` (
   `IdIgraca` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `Ime` VARCHAR(150) NOT NULL,
-  `DatumRodjenja` DATE NOT NULL,
+  `GrupaUzrasta` ENUM('4_5', '6_7', '8_9', '10_PLUS') NOT NULL,
   `korisnik_idKorisnika` INT UNSIGNED NOT NULL,
   `idAvatara` INT NULL DEFAULT NULL,
   PRIMARY KEY (`IdIgraca`),
