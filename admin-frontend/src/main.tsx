@@ -3,16 +3,18 @@ import { createRoot } from 'react-dom/client';
 import { odjaviSe, prijaviSe, provjeriSesiju, type Administrator } from './auth';
 import { CalendarDays, Eye, EyeOff, Gamepad2, House, Image, Layers, LockKeyhole, LogIn, MessageSquareMore, UserRound, UsersRound } from 'lucide-react';
 import './style.css';
-import { NovaIgrica, ObrisiIgricu, type Igrica } from './igrice';
-import { Kategorije, type Kategorija } from './kategorije';
-import { NivoDijalog, type AkcijaNivoa, type Nivo } from './nivoi';
-import { PregledIgrica } from './pregled-igrica';
-import { DetaljiIgrice } from './detalji-igrice';
-import { Sadrzaji } from './sadrzaji';
-import type { Aktivnost } from './aktivnosti';
+import { NovaIgrica, ObrisiIgricu, type Igrica } from './igrice/igrice';
+import { Kategorije, type Kategorija } from './sekcije/kategorije';
+import { NivoDijalog, type AkcijaNivoa, type Nivo } from './igrice/nivoi';
+import { PregledIgrica } from './igrice/pregled-igrica';
+import { DetaljiIgrice } from './igrice/detalji-igrice';
+import { Sadrzaji } from './sadrzaji/sadrzaji';
+import type { Aktivnost } from './aktivnosti/aktivnosti';
 
-import { Avatari, type Avatar } from './avatari';
-import { OdgovorNaRecenziju, type OdgovorRecenzije } from './odgovor-na-recenziju';
+import { Avatari, type Avatar } from './sekcije/avatari';
+import { ContactRound } from 'lucide-react';
+import { Korisnici } from './sekcije/korisnici';
+import { OdgovorNaRecenziju, type OdgovorRecenzije } from './sekcije/odgovor-na-recenziju';
 import { ChevronDown, CircleCheck, Clock, LogOut, MessageCircle, MessagesSquare, RefreshCw, Star } from 'lucide-react';
 type Recenzija = {
   id: number;
@@ -31,6 +33,7 @@ const stavkeMenija = [
   { ruta: 'sadrzaji', naziv: 'Sadržaji', ikona: Image },
   { ruta: 'avatari', naziv: 'Avatari', ikona: UsersRound },
   { ruta: 'recenzije', naziv: 'Recenzije', ikona: MessageSquareMore },
+  { ruta: 'korisnici', naziv: 'Korisnici', ikona: ContactRound },
 ];
 
 function Brend() {
@@ -42,7 +45,7 @@ function App() {
   const [adresa, setAdresa] = useState(() => window.location.hash);
   const [ruta, upit] = adresa.slice(1).split('?');
   const prikaz = ruta === 'igrice' || ruta === 'kategorije' || ruta === 'sadrzaji'
-    || ruta === 'avatari' || ruta === 'recenzije' ? ruta : 'pregled';
+    || ruta === 'avatari' || ruta === 'recenzije' || ruta === 'korisnici' ? ruta : 'pregled';
   const parametri = new URLSearchParams(upit);
   const idDetalja = prikaz === 'igrice' && parametri.has('igrica') ? Number(parametri.get('igrica')) : null;
   parametri.delete('igrica');
@@ -433,6 +436,7 @@ function App() {
             onSacuvan={(avatar) => setAvatare((lista) => lista?.some(({ id }) => id === avatar.id)
               ? lista.map((stavka) => stavka.id === avatar.id ? avatar : stavka)
               : [...(lista ?? []), avatar])} />
+          : prikaz === 'korisnici' ? <Korisnici naslovPrikaza={naslovPrikaza} />
           : prikaz === 'recenzije' ? <section className="recenzije">
             <header className="recenzije-zaglavlje">
               <div><h1 ref={naslovPrikaza} tabIndex={-1}>Recenzije</h1>

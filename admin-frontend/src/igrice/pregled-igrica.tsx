@@ -1,7 +1,7 @@
 import { useState, type RefObject } from 'react';
 import { ArrowRight, ChevronRight, Gamepad2, House, Layers, ListChecks, Plus, Search } from 'lucide-react';
 import { izgledZaIgricu, oznakaStatusa, OpcijeZapisa, type Igrica } from './igrice';
-import type { Kategorija } from './kategorije';
+import type { Kategorija } from '../sekcije/kategorije';
 import type { Nivo } from './nivoi';
 
 type Stanje = 'ucitavanje' | 'ucitano' | 'greska';

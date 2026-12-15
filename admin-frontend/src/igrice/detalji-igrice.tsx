@@ -1,8 +1,8 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { ChevronRight, Home, LockKeyhole, Pencil, Plus, Trash2 } from 'lucide-react';
-import { AktivnostDijalog, type Aktivnost, type TipAktivnosti } from './aktivnosti';
+import { AktivnostDijalog, type Aktivnost, type TipAktivnosti } from '../aktivnosti/aktivnosti';
 import { izgledZaIgricu, OpcijeZapisa, type Igrica } from './igrice';
-import type { Kategorija } from './kategorije';
+import type { Kategorija } from '../sekcije/kategorije';
 import type { AkcijaNivoa, Nivo } from './nivoi';
 
 type DetaljiIgriceProps = {

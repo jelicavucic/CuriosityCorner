@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AudioLines, ImagePlus } from 'lucide-react';
-import { posaljiAdminZahtjev } from './auth';
+import { posaljiAdminZahtjev } from '../../auth';
 
 export type SlaganjeSlova = { ciljniTekst: string; putanjaSlike: string | null };
 export type Bajka = {

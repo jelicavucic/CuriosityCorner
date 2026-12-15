@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { posaljiAdminZahtjev } from './auth';
+import { posaljiAdminZahtjev } from '../auth';
 import { CornerDownRight } from 'lucide-react';
 
 export type OdgovorRecenzije = { tekstOdgovora: string };
