@@ -70,3 +70,6 @@ HELP.md
 /dist/
 /nbdist/
 /.nb-gradle/
+
+# PowerShell cache
+**/Microsoft/Windows/PowerShell/
