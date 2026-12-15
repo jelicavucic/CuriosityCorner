@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Ellipsis, Eye, Grid3X3, Image, Images, List, Pencil, Plus, Search, Trash2, Type } from 'lucide-react';
-import { posaljiAdminZahtjev } from './auth';
+import { posaljiAdminZahtjev } from '../auth';
 import { FormaSadrzaja } from './forma-sadrzaja';
 import { Modal, PrikazSadrzaja, naslovSadrzaja, provjeriOdgovor, type Sadrzaj } from './sadrzaj-prikaz';
 

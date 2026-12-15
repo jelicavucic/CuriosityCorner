@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Image, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
-import { posaljiAdminZahtjev } from './auth';
+import { posaljiAdminZahtjev } from '../auth';
 import { Modal, PrikazSadrzaja, provjeriOdgovor, type Sadrzaj } from './sadrzaj-prikaz';
 
 const formati = ['image/png', 'image/jpeg', 'image/gif'];

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Blocks, Calculator, Ellipsis, Gamepad2, Pencil, Shapes, Trash2, Trophy } from 'lucide-react';
-import { posaljiAdminZahtjev } from './auth';
-import type { Kategorija } from './kategorije';
+import { posaljiAdminZahtjev } from '../auth';
+import type { Kategorija } from '../sekcije/kategorije';
 
 export type Igrica = {
   id: number;

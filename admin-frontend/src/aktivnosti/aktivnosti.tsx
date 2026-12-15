@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { posaljiAdminZahtjev } from './auth';
+import { posaljiAdminZahtjev } from '../auth';
 import { OsnovniPodaciAktivnosti } from './osnovni-podaci-aktivnosti';
 import { IzborTipaAktivnosti } from './izbor-tipa-aktivnosti';
-import { FormaPitanja, procitajPitanje, ucitajPitanje } from './forma-pitanje';
-import { FormaSpajanja, procitajSpajanje, ucitajSpajanje } from './forma-spajanja';
-import { FormaMemorije, procitajMemoriju, ucitajMemoriju } from './forma-memorije';
-import { FormaRazvrstavanja, procitajRazvrstavanje, ucitajRazvrstavanje } from './forma-razvrstavanja';
-import { FormaBajke, FormaSlaganjaSlova, ucitajKonfiguraciju, type Bajka, type SlaganjeSlova } from './forma-tekstualne-aktivnosti';
-import { FormaOsmosmjerke, type Osmosmjerka } from './forma-osmosmjerke';
+import { FormaPitanja, procitajPitanje, ucitajPitanje } from './forme/forma-pitanje';
+import { FormaSpajanja, procitajSpajanje, ucitajSpajanje } from './forme/forma-spajanja';
+import { FormaMemorije, procitajMemoriju, ucitajMemoriju } from './forme/forma-memorije';
+import { FormaRazvrstavanja, procitajRazvrstavanje, ucitajRazvrstavanje } from './forme/forma-razvrstavanja';
+import { FormaBajke, FormaSlaganjaSlova, ucitajKonfiguraciju, type Bajka, type SlaganjeSlova } from './forme/forma-tekstualne-aktivnosti';
+import { FormaOsmosmjerke, type Osmosmjerka } from './forme/forma-osmosmjerke';
 
 const dodatniTipovi = {
   'slaganje-slova': { resurs: 'slaganja-slova', polje: 'slaganjeSlova' },

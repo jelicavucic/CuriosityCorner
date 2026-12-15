@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { IzaberiSadrzaj } from './sadrzaji';
-import { PrikazSadrzaja, provjeriOdgovor, type Sadrzaj } from './sadrzaj-prikaz';
+import { IzaberiSadrzaj } from '../../sadrzaji/sadrzaji';
+import { PrikazSadrzaja, provjeriOdgovor, type Sadrzaj } from '../../sadrzaji/sadrzaj-prikaz';
 
 export type Pitanje = {
   idSadrzaja: number;

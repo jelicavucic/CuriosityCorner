@@ -3,8 +3,8 @@ import {
   BookOpen, Calculator, CaseSensitive, ChevronRight, Ellipsis, Folder, Globe, Headphones, House,
   Leaf, Map as IkonaMape, PawPrint, Pencil, Plus, Puzzle, Shapes, Sparkles, Trash2, Type,
 } from 'lucide-react';
-import { posaljiAdminZahtjev } from './auth';
-import type { Igrica } from './igrice';
+import { posaljiAdminZahtjev } from '../auth';
+import type { Igrica } from '../igrice/igrice';
 
 export type Kategorija = {
   id: number;

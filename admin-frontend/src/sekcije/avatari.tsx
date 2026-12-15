@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import { Ellipsis, ImagePlus, Pencil, Plus, Search } from 'lucide-react';
-import { posaljiAdminZahtjev } from './auth';
+import { posaljiAdminZahtjev } from '../auth';
 
 export type Avatar = { id: number; naziv: string; putanjaSlike: string; aktivan: boolean };
 
