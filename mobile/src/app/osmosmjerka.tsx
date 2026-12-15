@@ -189,7 +189,11 @@ export default function OsmosmjerkaScreen() {
       if (!Array.isArray(rezultat.mreza) || rezultat.mreza.length === 0 ||
           !rezultat.mreza.every((red) => Array.isArray(red) && red.length === rezultat.mreza[0].length) ||
           rezultat.mreza[0].length === 0 || !Array.isArray(rezultat.rijeci)) throw new Error('Neispravni podaci.');
-      if (!signal?.aborted) setPodaci(rezultat);
+      const novaMreza = napraviProbnuMrezu(rezultat.mreza.length, rezultat.mreza[0].length, rezultat.rijeci);
+      if (!signal?.aborted) {
+        setPodaci({ ...rezultat, mreza: novaMreza ?? rezultat.mreza });
+        if (!novaMreza) setPoruka('Nova mreža se nije mogla napraviti, pa je prikazana postojeća.');
+      }
     } catch {
       if (!signal?.aborted) setGreska('Ne možemo učitati osmosmjerku. Provjeri vezu i da li je igrica aktivna.');
     } finally {
