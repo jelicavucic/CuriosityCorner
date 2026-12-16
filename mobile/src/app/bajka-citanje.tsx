@@ -8,7 +8,7 @@ import {
 
 import { adresaFajla, type Bajka, izaberiApi, noviUUID } from '@/api/igre-api';
 import { NavigacijaIgre } from '@/components/igre/navigacija-igre';
-import { podijeliNaStranice, znakovaPoStranici } from '@/igre/stranice-bajke';
+import { pocetciStranica, podijeliNaStranice, stranicaZaZnak, znakovaPoStranici } from '@/igre/stranice-bajke';
 
 const VELICINA_FONTA = 26;
 const VISINA_REDA = 38;
@@ -91,11 +91,16 @@ export default function BajkaCitanjeScreen() {
   const [greska, setGreska] = useState<string>();
   const [pokusaj, setPokusaj] = useState(0);
   const [indeks, setIndeks] = useState(0);
+  const [spremno, setSpremno] = useState(false);
+  const [nastavljeno, setNastavljeno] = useState(false);
   const [zavrseno, setZavrseno] = useState(false);
   const [bodovi, setBodovi] = useState<number>();
   const [saljem, setSaljem] = useState(false);
   const [greskaZavrsetka, setGreskaZavrsetka] = useState<string>();
   const lista = useRef<FlatList<Stranica>>(null);
+  const znakRef = useRef<number | null>(null); // mjesto čitanja (znakovi bez razmaka prije stranice)
+  const zadnjiSpremljenZnak = useRef(0);
+  const zavrsenoRef = useRef(false);
   const idZavrsetka = useRef(noviUUID()); // isti UUID pri ponovnom pokušaju: bodovi se ne dodjeljuju dvaput
 
   useEffect(() => {
@@ -112,6 +117,9 @@ export default function BajkaCitanjeScreen() {
         if (otkazano) return;
         setBajka(podaci);
         setZavrseno(podaci.zavrseno);
+        zavrsenoRef.current = podaci.zavrseno;
+        znakRef.current = podaci.posljednjiZnak;
+        zadnjiSpremljenZnak.current = podaci.posljednjiZnak;
       })
       .catch((e) => { if (!otkazano) setGreska(e instanceof Error ? e.message : 'Učitavanje nije uspjelo.'); })
       .finally(() => { if (!otkazano) setUcitavanje(false); });
@@ -124,19 +132,62 @@ export default function BajkaCitanjeScreen() {
     return [{ vrsta: 'naslovna' }, ...tekstStranice.map((tekst) => ({ vrsta: 'tekst' as const, tekst }))];
   }, [bajka, width, height]);
 
+  const pocetci = useMemo(() => pocetciStranica(stranice.slice(1).map((s) => (s.vrsta === 'tekst' ? s.tekst : ''))),
+    [stranice]);
+
+  // Vraćanje na mjesto gdje je dijete stalo; isto radi i pri promjeni veličine ekrana.
+  useEffect(() => {
+    if (!bajka || stranice.length === 0) return;
+    const povratak = stranicaZaZnak(pocetci, znakRef.current ?? 0);
+    setIndeks(povratak);
+    if (!spremno && povratak > 0) setNastavljeno(true);
+    setSpremno(true);
+  }, [bajka, stranice, pocetci, spremno]);
+
+  useEffect(() => {
+    if (!spremno) return;
+    const cekanje = setTimeout(() => lista.current?.scrollToIndex({ index: indeks, animated: false }), 50);
+    return () => clearTimeout(cekanje);
+    // samo pri prvom prikazu i promjeni širine; ručno listanje ide kroz idiNa i prevlačenje
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spremno, width]);
+
+  // Pamćenje stranice: kratko čekanje da se ne šalje pri svakom dodiru.
+  useEffect(() => {
+    if (!spremno || zavrseno) return;
+    const znak = pocetci[indeks] ?? 0;
+    znakRef.current = znak;
+    if (znak === zadnjiSpremljenZnak.current) return;
+    const cekanje = setTimeout(() => {
+      zadnjiSpremljenZnak.current = znak;
+      api.spremiPoziciju(idPokusaja, { znak }).catch(() => undefined);
+    }, 700);
+    return () => clearTimeout(cekanje);
+  }, [api, idPokusaja, indeks, pocetci, spremno, zavrseno]);
+
+  // Pri izlasku s ekrana pošalji posljednju stranicu ako još nije stigla.
+  useEffect(() => () => {
+    const znak = znakRef.current;
+    if (znak !== null && !zavrsenoRef.current && znak !== zadnjiSpremljenZnak.current) {
+      api.spremiPoziciju(idPokusaja, { znak }).catch(() => undefined);
+    }
+  }, [api, idPokusaja]);
+
   const idiNa = useCallback((novi: number) => {
     const granicni = Math.min(Math.max(novi, 0), stranice.length - 1);
     lista.current?.scrollToIndex({ index: granicni, animated: true });
+    setNastavljeno(false);
     setIndeks(granicni);
   }, [stranice.length]);
 
   const naKrajuPrevlacenja = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setNastavljeno(false);
     setIndeks(Math.round(e.nativeEvent.contentOffset.x / width));
   };
 
   const spremiPoziciju = useCallback((sekunde: number) => {
     if (zavrseno) return;
-    api.spremiPoziciju(idPokusaja, sekunde).catch(() => undefined); // nastavak slušanja nije kritičan
+    api.spremiPoziciju(idPokusaja, { sekunde }).catch(() => undefined); // nastavak slušanja nije kritičan
   }, [api, idPokusaja, zavrseno]);
 
   const zavrsi = async () => {
@@ -146,6 +197,7 @@ export default function BajkaCitanjeScreen() {
     try {
       const odgovor = await api.zavrsiBajku(idPokusaja, idZavrsetka.current);
       setBodovi(odgovor.osvojeniBodovi);
+      zavrsenoRef.current = true;
       setZavrseno(true);
     } catch (e) {
       setGreskaZavrsetka(e instanceof Error ? e.message : 'Završetak nije uspio.');
@@ -199,6 +251,7 @@ export default function BajkaCitanjeScreen() {
         </View>
       ) : (
         <>
+          {nastavljeno && <Text style={styles.nastavak}>Nastavljamo od stranice {indeks + 1}.</Text>}
           <FlatList
             key={`${width}`}
             ref={lista}
@@ -206,6 +259,7 @@ export default function BajkaCitanjeScreen() {
             renderItem={prikaziStranicu}
             keyExtractor={(_, i) => String(i)}
             horizontal
+            initialScrollIndex={indeks}
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
@@ -259,6 +313,7 @@ const styles = StyleSheet.create({
   audio: { backgroundColor: '#F2F58C', borderRadius: 30, borderWidth: 2, borderColor: '#33d3b3', paddingVertical: 8, paddingHorizontal: 24 },
   audioTekst: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 20 },
   razmak: { marginTop: 40 },
+  nastavak: { alignSelf: 'center', color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 16, backgroundColor: '#F2F58C', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 2 },
   lista: { flex: 1 },
   stranica: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 12 },
   kartica: {

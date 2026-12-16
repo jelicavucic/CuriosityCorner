@@ -66,3 +66,27 @@ export function znakovaPoStranici(sirina: number, visina: number, velicinaFonta:
   const redova = Math.max(4, Math.floor((visina - 380) / visinaReda));
   return Math.floor(poReduZnakova * redova * 0.8);
 }
+
+const bezRazmaka = (tekst: string) => tekst.replace(/\s+/g, '').length;
+
+/**
+ * Za svaku stranicu (naslovna stranica je prva i počinje od 0): broj slova bez razmaka prije nje.
+ * Ta mjera ne zavisi od veličine ekrana, pa se mjesto čitanja može vratiti i na drugom telefonu.
+ */
+export function pocetciStranica(tekstStranice: string[]): number[] {
+  const pocetci = [0];
+  let ukupno = 0;
+  for (const tekst of tekstStranice) {
+    pocetci.push(ukupno);
+    ukupno += bezRazmaka(tekst);
+  }
+  return pocetci;
+}
+
+/** Zadnja stranica koja počinje na ili prije zadanog znaka. */
+export function stranicaZaZnak(pocetci: number[], znak: number): number {
+  if (znak <= 0) return 0; // ništa nije pročitano: naslovna stranica
+  let rezultat = 0;
+  for (let i = 0; i < pocetci.length; i++) if (pocetci[i] <= znak) rezultat = i;
+  return rezultat;
+}

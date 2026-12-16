@@ -29,8 +29,12 @@ export type Bajka = {
   putanjaNaslovneSlike: string | null;
   putanjaAudioZapisa: string | null;
   posljednjaPozicijaSekunde: number;
+  /** Broj slova (bez razmaka) pročitanih prije stranice na kojoj je dijete stalo. */
+  posljednjiZnak: number;
   zavrseno: boolean;
 };
+
+export type MjestoBajke = { sekunde?: number; znak?: number };
 
 export type ZavrsetakBajke = {
   idZahtjeva: string;
@@ -44,7 +48,7 @@ export interface IgreApi {
   slaganjeSlova(idPokusaja: number): Promise<SlaganjeSlova>;
   posaljiSlovo(idPokusaja: number, pozicija: number, znak: string, idZahtjeva: string): Promise<OdgovorSlova>;
   bajka(idPokusaja: number): Promise<Bajka>;
-  spremiPoziciju(idPokusaja: number, sekunde: number): Promise<void>;
+  spremiPoziciju(idPokusaja: number, mjesto: MjestoBajke): Promise<void>;
   zavrsiBajku(idPokusaja: number, idZahtjeva: string): Promise<ZavrsetakBajke>;
 }
 
@@ -74,7 +78,7 @@ export function noviUUID(): string {
 const pauza = (ms: number) => new Promise((rijeseno) => setTimeout(rijeseno, ms));
 
 /** Mrežne greške i 5xx se ponavljaju; potezi šalju isti idZahtjeva pa server ne dodjeljuje bodove dvaput. */
-async function sPonavljanjem<T>(posao: () => Promise<T>, pokusaja = 3): Promise<T> {
+export async function sPonavljanjem<T>(posao: () => Promise<T>, pokusaja = 3): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       return await posao();
@@ -86,7 +90,7 @@ async function sPonavljanjem<T>(posao: () => Promise<T>, pokusaja = 3): Promise<
   }
 }
 
-async function zahtjev<T>(metoda: 'GET' | 'POST' | 'PUT', putanja: string, tijelo?: unknown): Promise<T> {
+export async function zahtjev<T>(metoda: 'GET' | 'POST' | 'PUT', putanja: string, tijelo?: unknown): Promise<T> {
   if (!apiUrl) throw new ApiGreska(0, 'Podesi EXPO_PUBLIC_API_URL u mobile/.env.local.');
   let odgovor: Response;
   try {
@@ -118,8 +122,11 @@ export const stvarniApi: IgreApi = {
   posaljiSlovo: (id, pozicija, izabraniZnak, idZahtjeva) =>
     sPonavljanjem(() => zahtjev('POST', `${pokusaj(id)}/slova`, { idZahtjeva, pozicija, izabraniZnak })),
   bajka: (id) => sPonavljanjem(() => zahtjev('GET', `${pokusaj(id)}/bajka`)),
-  spremiPoziciju: async (id, sekunde) => {
-    await zahtjev('PUT', `${pokusaj(id)}/pregled-bajke`, { posljednjaPozicijaSekunde: Math.max(0, Math.floor(sekunde)) });
+  spremiPoziciju: async (id, { sekunde, znak }) => {
+    await zahtjev('PUT', `${pokusaj(id)}/pregled-bajke`, {
+      ...(sekunde === undefined ? {} : { posljednjaPozicijaSekunde: Math.max(0, Math.floor(sekunde)) }),
+      ...(znak === undefined ? {} : { posljednjiZnak: Math.max(0, Math.floor(znak)) }),
+    });
   },
   zavrsiBajku: (id, idZahtjeva) =>
     sPonavljanjem(() => zahtjev('POST', `${pokusaj(id)}/zavrsetak-bajke`, { idZahtjeva })),
@@ -131,7 +138,7 @@ export const stvarniApi: IgreApi = {
 // ---------------------------------------------------------------------------------------------
 const MAKSIMUM_BODOVA = 10;
 const PROBNO_SLOVA = ['M', 'A', 'Č', 'K', 'A'];
-const probnoStanje = { potvrdjena: new Map<number, string>(), bodovi: 0, pozicijaBajke: 0, bajkaZavrsena: false };
+const probnoStanje = { potvrdjena: new Map<number, string>(), bodovi: 0, pozicijaBajke: 0, znakBajke: 0, bajkaZavrsena: false };
 
 const PROBNA_BAJKA =
   'Jednom davno, u šumi punoj zelenih drveća, živio je mali medo po imenu Medo Miško. ' +
@@ -173,9 +180,13 @@ export const probniApi: IgreApi = {
   },
   bajka: () => odgodi({
     naslov: 'Medo i zeko', tekst: PROBNA_BAJKA, putanjaNaslovneSlike: null, putanjaAudioZapisa: null,
-    posljednjaPozicijaSekunde: probnoStanje.pozicijaBajke, zavrseno: probnoStanje.bajkaZavrsena,
+    posljednjaPozicijaSekunde: probnoStanje.pozicijaBajke, posljednjiZnak: probnoStanje.znakBajke,
+    zavrseno: probnoStanje.bajkaZavrsena,
   }),
-  spremiPoziciju: async (_id, sekunde) => { probnoStanje.pozicijaBajke = Math.floor(sekunde); },
+  spremiPoziciju: async (_id, { sekunde, znak }) => {
+    if (sekunde !== undefined) probnoStanje.pozicijaBajke = Math.floor(sekunde);
+    if (znak !== undefined) probnoStanje.znakBajke = Math.floor(znak);
+  },
   zavrsiBajku: async (_id, idZahtjeva) => {
     await pauza(250);
     probnoStanje.bajkaZavrsena = true;

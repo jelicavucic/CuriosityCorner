@@ -42,12 +42,15 @@ public class IgraBajkeService {
         var pregled = pregledi.findById(id).orElse(null);
         return new BajkaZaIgranjeResponse(bajka.getNaslov(), bajka.getTekst(), bajka.getPutanjaNaslovneSlike(),
                 bajka.getPutanjaAudioZapisa(), pregled == null ? 0 : pregled.getPosljednjaPozicijaSekunde(),
-                pregled != null && pregled.isZavrseno());
+                pregled == null ? 0 : pregled.getPosljednjiZnak(), pregled != null && pregled.isZavrseno());
     }
 
-    /** Upisuje poziciju za nastavak. Isti zahtjev ponovljen je bezopasan (zamjena vrijednosti). */
+    /** Upisuje mjesto za nastavak (sekunde slušanja i/ili znak čitanja). Ponovljen zahtjev je bezopasan. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PregledBajkeResponse spremiPoziciju(long id, PregledBajkeRequest zahtjev) {
+        if (zahtjev.posljednjaPozicijaSekunde() == null && zahtjev.posljednjiZnak() == null) {
+            throw new ApiException(BAD_REQUEST, "Pošalji posljednjaPozicijaSekunde ili posljednjiZnak.");
+        }
         var igra = igre.zakljucajZaAktivnost(id).orElseThrow(PokusajIgreService::nijePronadjen);
         pristup.provjeri(igra.getIdIgraca());
         var pokusaj = pokusajiRepo.findById(id).orElseThrow(PokusajIgreService::nijePronadjen);
@@ -57,9 +60,10 @@ public class IgraBajkeService {
                 .orElseThrow(() -> new ApiException(BAD_REQUEST, "Aktivnost nije bajka."));
 
         var pregled = pregledi.findById(id).orElseGet(() -> new PregledBajke(id));
-        pregled.postaviPoziciju(zahtjev.posljednjaPozicijaSekunde());
+        if (zahtjev.posljednjaPozicijaSekunde() != null) pregled.postaviPoziciju(zahtjev.posljednjaPozicijaSekunde());
+        if (zahtjev.posljednjiZnak() != null) pregled.postaviZnak(zahtjev.posljednjiZnak());
         pregledi.save(pregled);
-        return new PregledBajkeResponse(pregled.getPosljednjaPozicijaSekunde());
+        return new PregledBajkeResponse(pregled.getPosljednjaPozicijaSekunde(), pregled.getPosljednjiZnak());
     }
 
     /** Završetak donosi puni broj bodova aktivnosti (pravilo za potvrdu s timom). */

@@ -2,4 +2,4 @@ package com.curiositycorner.app.dto.bajka;
 
 public record BajkaZaIgranjeResponse(String naslov, String tekst, String putanjaNaslovneSlike,
                                      String putanjaAudioZapisa, int posljednjaPozicijaSekunde,
-                                     boolean zavrseno) { }
+                                     int posljednjiZnak, boolean zavrseno) { }
