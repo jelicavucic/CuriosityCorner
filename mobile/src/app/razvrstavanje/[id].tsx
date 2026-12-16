@@ -46,6 +46,7 @@ type DraggableStavkaProps = {
   disabled: boolean;
   width: number;
   minHeight: number;
+  invalid: boolean;
   children: ReactNode;
   onDragStart: (id: number) => void;
   onDragMove: (x: number, y: number) => void;
@@ -53,7 +54,7 @@ type DraggableStavkaProps = {
   onDragCancel: () => void;
 };
 
-function DraggableStavka({ id, disabled, width, minHeight, children, onDragStart, onDragMove, onDrop, onDragCancel }: DraggableStavkaProps) {
+function DraggableStavka({ id, disabled, width, minHeight, invalid, children, onDragStart, onDragMove, onDrop, onDragCancel }: DraggableStavkaProps) {
   const pomak = useRef(new Animated.ValueXY()).current;
   const [prevlaciSe, setPrevlaciSe] = useState(false);
   const panResponder = useMemo(() => PanResponder.create({
@@ -88,7 +89,7 @@ function DraggableStavka({ id, disabled, width, minHeight, children, onDragStart
   return (
     <Animated.View
       {...panResponder.panHandlers}
-      style={[styles.itemTile, prevlaciSe && styles.itemTileDragging, { width, minHeight, transform: pomak.getTranslateTransform() }]}
+      style={[styles.itemTile, prevlaciSe && styles.itemTileDragging, invalid && styles.itemTileIncorrect, { width, minHeight, transform: pomak.getTranslateTransform() }]}
       accessible
       accessibilityRole="button"
       accessibilityLabel={`Stavka ${id}; prevuci je do grupe`}
@@ -111,6 +112,7 @@ export default function RazvrstavanjeScreen() {
   const [sadrzaji, setSadrzaji] = useState<Record<number, Sadrzaj>>({});
   const [dodijeljeneStavke, setDodijeljeneStavke] = useState<DodijeljenaStavka[]>([]);
   const [draggingItemId, setDraggingItemId] = useState<number | null>(null);
+  const [wrongItemId, setWrongItemId] = useState<number | null>(null);
   const [hoveredGroupId, setHoveredGroupId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -184,12 +186,15 @@ export default function RazvrstavanjeScreen() {
         potez,
       );
       if (rezultat.tacan) {
+        setWrongItemId(null);
         setDodijeljeneStavke((trenutne) => trenutne.some((stavka) => stavka.idStavke === potez.idStavke)
           ? trenutne
           : [...trenutne, potez]);
         setPovratnaInfo('Tačno! Stavka je razvrstana.');
       } else {
         setGreske(broj => broj + 1);
+        setWrongItemId(potez.idStavke);
+        setTimeout(() => setWrongItemId((trenutni) => trenutni === potez.idStavke ? null : trenutni), 700);
         setPovratnaInfo('Ova stavka ne pripada toj grupi. Pokušaj ponovo.');
       }
       pendingMove.current = null;
@@ -317,6 +322,7 @@ export default function RazvrstavanjeScreen() {
               key={stavka.id}
               id={stavka.id}
               disabled={provjeraUToku || Boolean(greskaPoteza)}
+              invalid={wrongItemId === stavka.id}
               width={itemWidth}
               minHeight={itemImageSize + 24}
               onDragStart={pocniPrevacenje}
@@ -357,16 +363,17 @@ const styles = StyleSheet.create({
   board: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 760, gap: 8 },
   footer: { alignItems: 'center', alignSelf: 'stretch', paddingTop: 4 },
   itemTile: { alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 14 },
+  itemTileIncorrect: { borderColor: '#E53935', backgroundColor: '#FFE4E1' },
   itemTileDragging: { zIndex: 10, elevation: 8, borderColor: '#7048E8', backgroundColor: '#FFF6B0', shadowColor: '#263B35', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 5 } },
-  groupTile: { minWidth: 0, minHeight: 112, padding: 8, backgroundColor: '#F7FFF6', borderWidth: 3, borderColor: '#4B8E72', borderRadius: 16, gap: 6 },
+  groupTile: { minWidth: 0, height: 168, padding: 8, backgroundColor: '#F7FFF6', borderWidth: 3, borderColor: '#4B8E72', borderRadius: 16, gap: 6 },
   groupTileHovered: { borderColor: '#7048E8', borderWidth: 5, backgroundColor: '#F1ECFF', transform: [{ scale: 1.015 }] },
   groupHeader: { minHeight: 48, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3 },
   groupImage: { width: 30, height: 30 },
   groupName: { flexShrink: 1, color: '#193D34', fontFamily: 'Baloo2_700Bold', fontSize: 16, textAlign: 'center' },
   dropHint: { color: '#55756B', fontFamily: 'Baloo2_400Regular', fontSize: 12, textAlign: 'center' },
   assignedItems: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-  assignedItem: { minWidth: 72, minHeight: 64, alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#D8F5E8', borderWidth: 2, borderColor: '#399779', borderRadius: 12 },
-  assignedImage: { width: 72, height: 58 },
+  assignedItem: { width: 52, height: 48, alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#D8F5E8', borderWidth: 2, borderColor: '#399779', borderRadius: 12 },
+  assignedImage: { width: 40, height: 34 },
   tileText: { color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 13, textAlign: 'center' },
   feedback: { marginTop: 4, color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 14, textAlign: 'center' },
   complete: { marginTop: 4, color: '#16775E', fontFamily: 'Baloo2_700Bold', fontSize: 18, textAlign: 'center' },
