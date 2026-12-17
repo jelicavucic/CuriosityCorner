@@ -8,7 +8,7 @@ const katalogRute = new Map([
 
 config.server.enhanceMiddleware = (middleware) => async (request, response, next) => {
   const katalog = request.method === 'GET' && katalogRute.get(request.url);
-  const mobilna = /^\/mobilni-api(\/api\/(?:auth\/(?:csrf|session|login|logout)|registracija\/email\/(?:posalji-kod|potvrdi-kod)|igraci(?:\/\d+\/avatar)?))$/.exec(request.url);
+  const mobilna = /^\/mobilni-api(\/api\/(?:auth\/(?:csrf|session|login|logout|roditeljski-kutak)|registracija\/email\/(?:posalji-kod|potvrdi-kod)|igraci(?:\/\d+\/avatar)?))$/.exec(request.url);
   const putanja = katalog || mobilna?.[1];
   if (!putanja) {
     return middleware(request, response, next);

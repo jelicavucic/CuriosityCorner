@@ -1,0 +1,239 @@
+import { useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { apiUrl, mobilniApi, provjeriOdgovor } from '../mobilni-api';
+
+type Avatar = { id: number; naziv: string; putanjaSlike: string };
+type Profil = { idIgraca: string; ime: string; avatar: Avatar | null };
+
+// TODO: zamijeniti podacima sa API-ja
+const niz = { trenutni: 4, najduzi: 7 };
+const zbirneStatistike = [
+  { broj: '24', naziv: 'Riješene aktivnosti', ikona: '✅', boja: '#E5F5E7' },
+  { broj: '8', naziv: 'Igrica', ikona: '🎮', boja: '#EEE8FA' },
+  { broj: '5', naziv: 'Završeni nivoi', ikona: '🏅', boja: '#FFF2CC' },
+];
+
+// TODO: zamijeniti podacima sa API-ja
+const kategorije = [
+  { naziv: 'Matematika', ikona: require('../../assets/images/matematika.png'), gotovo: 6, ukupno: 10, boja: '#F08AB5' },
+  { naziv: 'Svijet oko nas', ikona: require('../../assets/images/svijetOkoNas.png'), gotovo: 4, ukupno: 8, boja: '#71C99A' },
+  { naziv: 'Logika', ikona: require('../../assets/images/logika.png'), gotovo: 3, ukupno: 6, boja: '#9C83DF' },
+  { naziv: 'Bajke', ikona: require('../../assets/images/bajke.png'), gotovo: 7, ukupno: 10, boja: '#F2B957' },
+  { naziv: 'ABC', ikona: require('../../assets/images/abc.png'), gotovo: 4, ukupno: 10, boja: '#62B9D8' },
+];
+
+// TODO: zamijeniti podacima sa API-ja
+const dodatneStatistike = [
+  { naziv: 'Završene\naktivnosti', vrijednost: '24', ikona: '🌟', boja: '#FCE8F0' },
+  { naziv: 'Vrijeme učenja\ndanas', vrijednost: '00:36', ikona: '⏱️', boja: '#E9E3FA' },
+  { naziv: 'Ukupno vrijeme\novaj mjesec', vrijednost: '04:28', ikona: '📅', boja: '#FFF1D5' },
+];
+
+function avatarUrl(avatar: Avatar | null) {
+  if (!avatar?.putanjaSlike) return null;
+  if (/^https?:\/\//i.test(avatar.putanjaSlike)) return avatar.putanjaSlike;
+  return apiUrl ? `${apiUrl}${avatar.putanjaSlike.startsWith('/') ? '' : '/'}${avatar.putanjaSlike}` : null;
+}
+
+export default function NapredakScreen() {
+  const router = useRouter();
+  const [profili, setProfili] = useState<Profil[]>([]);
+  const [odabraniId, setOdabraniId] = useState<string | null>(null);
+  const [ucitavanjeProfila, setUcitavanjeProfila] = useState(true);
+  const [greskaProfila, setGreskaProfila] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let aktivan = true;
+    void mobilniApi('/api/igraci', { signal: controller.signal })
+      .then(async (odgovor) => {
+        await provjeriOdgovor(odgovor, 'Profili se nisu mogli učitati.');
+        const podaci: Profil[] = await odgovor.json();
+        if (!Array.isArray(podaci)) throw new Error('Backend je vratio neispravnu listu profila.');
+        if (aktivan) {
+          setProfili(podaci);
+          setOdabraniId(podaci[0]?.idIgraca ?? null);
+        }
+      })
+      .catch((uzrok) => {
+        if (aktivan && !controller.signal.aborted) {
+          setGreskaProfila(uzrok instanceof Error ? uzrok.message : 'Profili se nisu mogli učitati.');
+        }
+      })
+      .finally(() => { if (aktivan) setUcitavanjeProfila(false); });
+    return () => { aktivan = false; controller.abort(); };
+  }, []);
+
+  const odabraniIndeks = profili.findIndex((profil) => profil.idIgraca === odabraniId);
+  const odabraniProfil = profili[odabraniIndeks] ?? profili[0] ?? null;
+  const pomjeriIzbor = (pomak: number) => {
+    if (profili.length < 2) return;
+    const trenutni = Math.max(0, odabraniIndeks);
+    const sljedeci = (trenutni + pomak + profili.length) % profili.length;
+    setOdabraniId(profili[sljedeci].idIgraca);
+  };
+
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Nazad na naloge" onPress={() => router.replace('/login')} style={styles.headerButton}>
+          <Text style={styles.headerIcon}>←</Text>
+        </Pressable>
+        <Image source={require('../../assets/images/logo.png')} style={styles.logo} resizeMode="contain" />
+        <Text style={styles.headerIcon}>⚙️</Text>
+      </View>
+
+      <Text style={styles.title}>{odabraniProfil ? `Napredak: ${odabraniProfil.ime}` : 'Napredak'}</Text>
+
+      <View style={styles.profileRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Prethodni profil" onPress={() => pomjeriIzbor(-1)} style={styles.arrowButton}>
+          <Text style={styles.arrow}>‹</Text>
+        </Pressable>
+        {ucitavanjeProfila ? (
+          <View style={styles.profileMessage}><ActivityIndicator color="#238A7B" /><Text style={styles.profileMessageText}>Učitavam profile...</Text></View>
+        ) : greskaProfila ? (
+          <Text style={styles.profileMessageText}>{greskaProfila}</Text>
+        ) : profili.length === 0 ? (
+          <Text style={styles.profileMessageText}>Nema profila na ovom roditeljskom nalogu.</Text>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.profilesList}>
+            {profili.map((profil) => {
+              const izabran = profil.idIgraca === odabraniProfil?.idIgraca;
+              const slika = avatarUrl(profil.avatar);
+              return (
+                <Pressable key={profil.idIgraca} accessibilityRole="button" accessibilityLabel={`Prikaži napredak profila ${profil.ime}`} accessibilityState={{ selected: izabran }} onPress={() => setOdabraniId(profil.idIgraca)} style={[styles.profile, izabran && styles.activeProfile]}>
+                  <View style={styles.avatarWrap}>
+                    {slika ? <Image source={{ uri: slika }} style={styles.avatar} resizeMode="contain" /> : <View style={styles.avatarFallback}><Text style={styles.avatarInitial}>{profil.ime.trim().charAt(0).toUpperCase()}</Text></View>}
+                    {izabran ? <Text style={styles.check}>✓</Text> : null}
+                  </View>
+                  <Text numberOfLines={1} style={[styles.profileName, izabran && styles.activeProfileName]}>{profil.ime}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+        <Pressable accessibilityRole="button" accessibilityLabel="Sljedeći profil" onPress={() => pomjeriIzbor(1)} style={styles.arrowButton}>
+          <Text style={styles.arrow}>›</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.streakCard}>
+        <View style={styles.streakMark}><Text style={styles.streakMarkText}>🔥</Text></View>
+        <View style={styles.streakCopy}>
+          <Text style={styles.streakTitle}>{niz.trenutni} dana zaredom!</Text>
+          <Text style={styles.muted}>Svaki dan učimo nešto novo.</Text>
+        </View>
+        <View style={styles.trophy}>
+          <Text style={styles.trophyMark}>🏆</Text>
+          <Text style={styles.trophyLabel}>Najduži niz</Text>
+          <Text style={styles.trophyValue}>{niz.najduzi} dana</Text>
+        </View>
+      </View>
+
+      <View style={styles.summaryRow}>
+        {zbirneStatistike.map((stat) => (
+          <View key={stat.naziv} style={[styles.summaryCard, { backgroundColor: stat.boja }]}>
+            <View style={styles.summaryMark}><Text style={styles.summaryMarkText}>{stat.ikona}</Text></View>
+            <Text style={styles.summaryNumber}>{stat.broj}</Text>
+            <Text style={styles.summaryLabel}>{stat.naziv}</Text>
+          </View>
+        ))}
+      </View>
+
+      <Text style={styles.sectionTitle}>Napredak po kategorijama</Text>
+      {kategorije.map((item) => {
+        const procenat = Math.round((item.gotovo / item.ukupno) * 100);
+        return (
+          <View key={item.naziv} style={styles.categoryCard}>
+            <Image source={item.ikona} style={styles.categoryEmoji} resizeMode="contain" />
+            <View style={styles.categoryContent}>
+              <View style={styles.categoryTop}>
+                <View>
+                  <Text style={styles.categoryName}>{item.naziv}</Text>
+                  <Text style={styles.muted}>{item.gotovo} od {item.ukupno} aktivnosti</Text>
+                </View>
+                <Text style={styles.percent}>{procenat}%</Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${procenat}%`, backgroundColor: item.boja }]} />
+              </View>
+            </View>
+            <Text style={styles.chevron}>{'>'}</Text>
+          </View>
+        );
+      })}
+
+      <View style={styles.detailStatsRow}>
+        {dodatneStatistike.map((stat) => (
+          <View key={stat.naziv} style={[styles.detailCard, { backgroundColor: stat.boja }]}>
+            <View style={styles.detailMark}><Text style={styles.detailMarkText}>{stat.ikona}</Text></View>
+            <Text style={styles.detailValue}>{stat.vrijednost}</Text>
+            <Text style={styles.detailLabel}>{stat.naziv}</Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.button}><Text style={styles.buttonText}>Detalji  {'>'}</Text></View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: '#B5EADF' },
+  container: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 32 },
+  header: { height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  headerButton: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 23, backgroundColor: '#FFF5B3' },
+  headerIcon: { color: '#317E72', fontSize: 26, fontWeight: '700', lineHeight: 32, textAlign: 'center' },
+  logo: { width: 150, height: 44 },
+  title: { alignSelf: 'center', overflow: 'hidden', marginTop: 10, marginBottom: 16, paddingHorizontal: 24, paddingVertical: 8, borderRadius: 24, backgroundColor: '#FFDAD0', color: '#80575A', fontFamily: 'Baloo2_700Bold', fontSize: 23 },
+  profileRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18, minHeight: 94 },
+  arrowButton: { width: 32, alignItems: 'center', justifyContent: 'center' },
+  arrow: { color: '#8A7C9D', fontSize: 28, fontWeight: '700' },
+  profilesList: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
+  profileMessage: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  profileMessageText: { flex: 1, color: '#476D65', fontFamily: 'Baloo2_400Regular', fontSize: 13, textAlign: 'center', textAlignVertical: 'center' },
+  profile: { width: 112, minHeight: 92, alignItems: 'center', justifyContent: 'center', padding: 8, borderRadius: 20 },
+  activeProfile: { backgroundColor: '#D5F5E7' },
+  avatarWrap: { position: 'relative', width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 52, height: 52, borderRadius: 26 },
+  avatarFallback: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFDAD0' },
+  avatarInitial: { color: '#80575A', fontFamily: 'Baloo2_700Bold', fontSize: 22 },
+  check: { position: 'absolute', right: -5, bottom: -1, minWidth: 21, height: 21, paddingHorizontal: 3, borderRadius: 11, backgroundColor: '#6BC18A', color: '#FFFFFF', textAlign: 'center', textAlignVertical: 'center', overflow: 'hidden', fontSize: 9, fontFamily: 'Baloo2_700Bold' },
+  profileName: { maxWidth: 102, marginTop: 3, color: '#777080', fontFamily: 'Baloo2_400Regular', fontSize: 13, textAlign: 'center' },
+  activeProfileName: { color: '#25665B', fontFamily: 'Baloo2_700Bold' },
+  streakCard: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 24, backgroundColor: '#FFF5B3', marginBottom: 14 },
+  streakMark: { width: 42, height: 42, marginRight: 10, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFDAD0' },
+  streakMarkText: { color: '#80575A', fontFamily: 'Baloo2_700Bold', fontSize: 11 },
+  streakCopy: { flex: 1 },
+  streakTitle: { color: '#285F56', fontFamily: 'Baloo2_700Bold', fontSize: 16 },
+  muted: { color: '#476D65', fontFamily: 'Baloo2_400Regular', fontSize: 12, marginTop: 4 },
+  trophy: { alignItems: 'center', paddingLeft: 10, borderLeftWidth: 1, borderLeftColor: '#F0E2C5' },
+  trophyMark: { color: '#765C35', fontFamily: 'Baloo2_700Bold', fontSize: 16 },
+  trophyLabel: { color: '#8B8490', fontFamily: 'Baloo2_400Regular', fontSize: 10, marginTop: 2 },
+  trophyValue: { color: '#765C35', fontFamily: 'Baloo2_700Bold', fontSize: 12, marginTop: 2 },
+  summaryRow: { flexDirection: 'row', gap: 9, marginBottom: 20 },
+  summaryCard: { flex: 1, minHeight: 105, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 10, borderWidth: 1, borderColor: '#FFFFFF' },
+  summaryMark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF99' },
+  summaryMarkText: { color: '#317E72', fontFamily: 'Baloo2_700Bold', fontSize: 14 },
+  summaryNumber: { color: '#25665B', fontFamily: 'Baloo2_700Bold', fontSize: 22, marginTop: 3 },
+  summaryLabel: { color: '#476D65', fontFamily: 'Baloo2_400Regular', fontSize: 10, textAlign: 'center', marginTop: 2 },
+  sectionTitle: { color: '#F27C8D', fontFamily: 'Baloo2_700Bold', fontSize: 21, marginBottom: 10 },
+  categoryCard: { flexDirection: 'row', alignItems: 'center', padding: 12, marginBottom: 9, borderRadius: 24, backgroundColor: '#F5FCF7' },
+  categoryEmoji: { width: 46, height: 46, marginRight: 8 },
+  categoryContent: { flex: 1 },
+  categoryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  categoryName: { color: '#25665B', fontFamily: 'Baloo2_700Bold', fontSize: 15 },
+  percent: { color: '#317E72', fontFamily: 'Baloo2_700Bold', fontSize: 14 },
+  progressTrack: { height: 8, borderRadius: 5, backgroundColor: '#DDEDE6', overflow: 'hidden', marginTop: 8 },
+  progressFill: { height: '100%', borderRadius: 5 },
+  chevron: { color: '#A69BAC', fontSize: 25, marginLeft: 8 },
+  detailStatsRow: { flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 17 },
+  detailCard: { flex: 1, minHeight: 112, borderRadius: 24, alignItems: 'center', justifyContent: 'center', padding: 8, borderWidth: 1, borderColor: '#FFFFFF' },
+  detailMark: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF99' },
+  detailMarkText: { color: '#49627B', fontFamily: 'Baloo2_700Bold', fontSize: 13 },
+  detailValue: { color: '#25665B', fontFamily: 'Baloo2_700Bold', fontSize: 18, marginTop: 4 },
+  detailLabel: { color: '#476D65', fontFamily: 'Baloo2_400Regular', fontSize: 10, textAlign: 'center', marginTop: 3 },
+  button: { alignItems: 'center', justifyContent: 'center', minHeight: 56, borderRadius: 40, backgroundColor: '#9ADFCD', borderWidth: 1, borderColor: '#2B977A' },
+  buttonText: { color: '#F27C8D', fontFamily: 'Baloo2_700Bold', fontSize: 20 },
+});
