@@ -21,7 +21,7 @@ export default function HomeScreen() {
         if (fokusiran && odgovor.ok) {
           provjerenaPocetnaSesija = true;
           setProvjeravaSesiju(false);
-          router.replace('/login');
+          router.push('/login');
         }
       })
       .catch(() => {})
