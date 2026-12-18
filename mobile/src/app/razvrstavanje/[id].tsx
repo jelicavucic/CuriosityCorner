@@ -1,10 +1,13 @@
 import type { ComponentRef } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   Image,
+  LayoutAnimation,
   PanResponder,
+  Platform,
+  UIManager,
   StyleSheet,
   Text,
   View,
@@ -16,6 +19,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, apiGet, apiPost } from '@/api/client';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
 import { izracunajBodove, procitajMaksimum, useSacuvajProbniRezultat } from '@/lib/probni-bodovi';
+import { noviUUID } from '@/api/igre-api';
+import { posaljiPotez, stanjePoteza } from '@/api/potezi-nivoa';
+import { PozadinaIgre } from '@/components/pozadina-igre';
+import { NazadNaNivo } from '@/components/nazad-na-nivo';
 
 type Raspored = {
   idAktivnosti: number;
@@ -49,7 +56,7 @@ type DraggableStavkaProps = {
   children: ReactNode;
   onDragStart: (id: number) => void;
   onDragMove: (x: number, y: number) => void;
-  onDrop: (id: number, x: number, y: number) => void;
+  onDrop: (id: number, x: number, y: number) => Promise<boolean>;
   onDragCancel: () => void;
 };
 
@@ -69,14 +76,17 @@ function DraggableStavka({ id, disabled, width, minHeight, children, onDragStart
       onDragMove(gesture.moveX, gesture.moveY);
     },
     onPanResponderRelease: (_event, gesture) => {
-      setPrevlaciSe(false);
-      onDrop(id, gesture.moveX, gesture.moveY);
-      Animated.spring(pomak, {
-        toValue: { x: 0, y: 0 },
-        useNativeDriver: true,
-        speed: 20,
-        bounciness: 4,
-      }).start();
+      void onDrop(id, gesture.moveX, gesture.moveY).catch(() => false).then((tacno) => {
+        if (!tacno) {
+          setPrevlaciSe(false);
+          Animated.spring(pomak, {
+            toValue: { x: 0, y: 0 },
+            useNativeDriver: true,
+            speed: 20,
+            bounciness: 4,
+          }).start();
+        }
+      });
     },
     onPanResponderTerminate: () => {
       setPrevlaciSe(false);
@@ -99,10 +109,25 @@ function DraggableStavka({ id, disabled, width, minHeight, children, onDragStart
   );
 }
 
+function DodanaStavka({ children }: { children: ReactNode }) {
+  const pojavljivanje = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const animacija = Animated.timing(pojavljivanje, { toValue: 1, duration: 220, useNativeDriver: true });
+    animacija.start();
+    return () => animacija.stop();
+  }, [pojavljivanje]);
+  return <Animated.View style={[styles.assignedItem, { opacity: pojavljivanje, transform: [{ scale: pojavljivanje.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }]}>{children}</Animated.View>;
+}
+
 export default function RazvrstavanjeScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[] }>();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[]; idPokusajaAktivnosti?: string }>();
+  const idPokusaja = params.idPokusajaAktivnosti;
+  const serverski = idPokusaja !== undefined;
+  const zahtjev = useRef<{ kljuc: string; id: string } | null>(null);
+  const [serverskiBodovi, setServerskiBodovi] = useState(0);
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const activityId = Number(rawId);
   const validId = Number.isInteger(activityId) && activityId > 0;
@@ -127,6 +152,9 @@ export default function RazvrstavanjeScreen() {
   const grupaRefs = useRef<Record<number, ComponentRef<typeof View> | null>>({});
   const zoneRef = useRef<Record<number, ZonaIspustanja>>({});
   const pendingMove = useRef<Potez | null>(null);
+  useEffect(() => {
+    if (Platform.OS === 'android') UIManager.setLayoutAnimationEnabledExperimental?.(true);
+  }, []);
 
   const ucitaj = useCallback(async () => {
     if (!validId) {
@@ -149,8 +177,17 @@ export default function RazvrstavanjeScreen() {
       const zapisi = await Promise.all(idsSadrzaja.map((id) => apiGet<Sadrzaj>(`/api/sadrzaji/${id}`)));
       setRaspored(podaci);
       setSadrzaji(Object.fromEntries(zapisi.map((zapis) => [zapis.id, zapis])));
-      setDodijeljeneStavke([]);
-      setGreske(0);
+      if (serverski) {
+        if (!idPokusaja || !/^\d+$/.test(idPokusaja)) throw new Error('Pokušaj nije ispravan.');
+        const stanje = await stanjePoteza(idPokusaja);
+        const potezi = stanje.potezi.filter(p => p.vrsta === 'razvrstavanje-stavka');
+        setDodijeljeneStavke(potezi.filter(p => p.tacno).map(p => {
+          const [idStavke, idGrupe] = p.sadrzaj.split(':').map(Number);
+          return { idStavke, idGrupe };
+        }));
+        setServerskiBodovi(stanje.osvojeniBodovi);
+        setGreske(potezi.filter(p => !p.tacno).length);
+      } else { setDodijeljeneStavke([]); setGreske(0); }
       setPovratnaInfo(null);
       setGreskaPoteza(null);
       pendingMove.current = null;
@@ -159,7 +196,7 @@ export default function RazvrstavanjeScreen() {
     } finally {
       setLoading(false);
     }
-  }, [activityId, validId]);
+  }, [activityId, validId, serverski, idPokusaja]);
 
   useEffect(() => {
     void ucitaj();
@@ -170,8 +207,13 @@ export default function RazvrstavanjeScreen() {
     [raspored, dodijeljeneStavke.length],
   );
   const maksimum = procitajMaksimum(params.bodovi);
-  const bodovi = maksimum === null ? null : izracunajBodove(maksimum, dodijeljeneStavke.length, raspored?.stavke.length ?? 0, greske);
-  const porukaBodova = useSacuvajProbniRezultat('razvrstavanje', activityId, bodovi, sviRijeseni);
+  const bodovi = serverski ? serverskiBodovi : maksimum === null ? null : izracunajBodove(maksimum, dodijeljeneStavke.length, raspored?.stavke.length ?? 0, greske);
+  const porukaBodova = useSacuvajProbniRezultat('razvrstavanje', activityId, bodovi, !serverski && sviRijeseni);
+  useEffect(() => {
+    if (!serverski || !sviRijeseni) return;
+    const timer = setTimeout(() => { if (router.canGoBack()) router.back(); }, 2200);
+    return () => clearTimeout(timer);
+  }, [serverski, sviRijeseni, router]);
 
   const provjeriRazvrstavanje = useCallback(async (potez: Potez) => {
     pendingMove.current = potez;
@@ -179,11 +221,19 @@ export default function RazvrstavanjeScreen() {
     setGreskaPoteza(null);
     setPovratnaInfo(null);
     try {
-      const rezultat = await apiPost<ProvjeraResponse>(
+      let rezultat: ProvjeraResponse;
+      if (serverski) {
+        if (!idPokusaja) throw new Error('Pokušaj nije ispravan.');
+        const kljuc = `${potez.idStavke}:${potez.idGrupe}`;
+        if (zahtjev.current?.kljuc !== kljuc) zahtjev.current = { kljuc, id: noviUUID() };
+        const odgovor = await posaljiPotez(idPokusaja, 'razvrstavanje', { idZahtjeva: zahtjev.current.id, ...potez });
+        rezultat = { tacan: odgovor.tacno }; setServerskiBodovi(odgovor.osvojeniBodovi); zahtjev.current = null;
+      } else rezultat = await apiPost<ProvjeraResponse>(
         `/api/aktivnosti/${activityId}/razvrstavanje/provjera`,
         potez,
       );
       if (rezultat.tacan) {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
         setDodijeljeneStavke((trenutne) => trenutne.some((stavka) => stavka.idStavke === potez.idStavke)
           ? trenutne
           : [...trenutne, potez]);
@@ -193,12 +243,14 @@ export default function RazvrstavanjeScreen() {
         setPovratnaInfo('Ova stavka ne pripada toj grupi. Pokušaj ponovo.');
       }
       pendingMove.current = null;
+      return rezultat.tacan;
     } catch (uzrok) {
       setGreskaPoteza(uzrok instanceof Error ? uzrok.message : 'Provjera razvrstavanja nije uspjela.');
+      return false;
     } finally {
       setProvjeraUToku(false);
     }
-  }, [activityId]);
+  }, [activityId, serverski, idPokusaja]);
 
   const izmjeriZone = useCallback(async () => {
     if (!raspored) return;
@@ -246,8 +298,9 @@ export default function RazvrstavanjeScreen() {
     setHoveredGroupId(null);
     setDraggingItemId(null);
     if (idGrupe !== null && !provjeraUToku) {
-      void provjeriRazvrstavanje({ idStavke, idGrupe });
+      return provjeriRazvrstavanje({ idStavke, idGrupe });
     }
+    return false;
   }, [ciljZaTacku, izmjeriZone, provjeraUToku, provjeriRazvrstavanje]);
 
   if (loading) return <LoadingState message="Učitavanje razvrstavanja…" />;
@@ -276,7 +329,8 @@ export default function RazvrstavanjeScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom, 12) }]}>
+    <PozadinaIgre><View style={[styles.container, { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom, 12) }]}>
+      {serverski ? <NazadNaNivo disabled={provjeraUToku || draggingItemId !== null} /> : null}
       <Text style={styles.title}>Razvrstaj stavke</Text>
       <Text style={styles.instruction}>Prevuci sličice u grupu kojoj pripadaju.</Text>
 
@@ -292,16 +346,16 @@ export default function RazvrstavanjeScreen() {
             >
               <View style={styles.groupHeader}>
                 {grupa.idSadrzaja !== null ? prikaziSadrzaj(grupa.idSadrzaja, styles.groupImage) : null}
-                <Text style={styles.groupName}>{grupa.naziv}</Text>
+                <Text style={styles.groupName} numberOfLines={2}>{grupa.naziv}</Text>
               </View>
               {stavkeGrupe.length > 0 ? (
                 <View style={styles.assignedItems}>
                   {stavkeGrupe.map((stavka) => {
                     const sadrzajId = raspored.stavke.find((stavkaRasporeda) => stavkaRasporeda.id === stavka.idStavke)?.idSadrzaja;
                     return sadrzajId === undefined ? null : (
-                      <View key={stavka.idStavke} style={styles.assignedItem}>
-                        {prikaziSadrzaj(sadrzajId, styles.assignedImage)}
-                      </View>
+                      <DodanaStavka key={stavka.idStavke}>
+                        {sadrzaji[sadrzajId]?.putanjaSlike ? <Image source={{ uri: punaPutanjaSlike(sadrzaji[sadrzajId].putanjaSlike) }} style={styles.assignedImage} resizeMode="contain" accessibilityLabel={sadrzaji[sadrzajId].alternativniTekst ?? sadrzaji[sadrzajId].tekst ?? 'Stavka'} /> : prikaziSadrzaj(sadrzajId, styles.assignedImage)}
+                      </DodanaStavka>
                     );
                   })}
                 </View>
@@ -311,8 +365,9 @@ export default function RazvrstavanjeScreen() {
             </View>
           );
         })}
-        {raspored.stavke.filter((stavka) => !dodijeljeneStavke.some((gotova) => gotova.idStavke === stavka.id))
-          .map((stavka) => (
+        {raspored.stavke.map((stavka) => dodijeljeneStavke.some((gotova) => gotova.idStavke === stavka.id) ? (
+            <View key={stavka.id} pointerEvents="none" style={{ width: itemWidth, height: itemImageSize + 24 }} />
+          ) : (
             <DraggableStavka
               key={stavka.id}
               id={stavka.id}
@@ -329,7 +384,7 @@ export default function RazvrstavanjeScreen() {
           ))}
       </View>
 
-      {provjeraUToku ? <LoadingState message="Provjeravam odgovor…" /> : null}
+      <View style={styles.feedbackArea}>
       {greskaPoteza ? (
         <ErrorState
           title="Provjera nije uspjela"
@@ -338,37 +393,39 @@ export default function RazvrstavanjeScreen() {
         />
       ) : null}
       {povratnaInfo ? <Text style={styles.feedback} accessibilityLiveRegion="polite">{povratnaInfo}</Text> : null}
-      {sviRijeseni ? <Text style={styles.complete}>Bravo! Razvrstao/la si sve stavke.</Text> : null}
+      {sviRijeseni ? <Text style={styles.complete}>Bravo! Sve stavke su razvrstane.</Text> : null}
+      </View>
       </View>
       <View style={styles.footer}>
       <Text style={styles.progress}>Razvrstano: {dodijeljeneStavke.length} / {raspored.stavke.length}</Text>
-      {bodovi !== null ? <Text style={styles.progress}>Probni bodovi: {bodovi} / {maksimum}</Text> : <Text style={styles.progress}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
+      {bodovi !== null ? <Text style={styles.progress}>{serverski ? 'Bodovi' : 'Probni bodovi'}: {bodovi} / {maksimum}</Text> : <Text style={styles.progress}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
       {porukaBodova ? <Text style={styles.progress}>{porukaBodova}</Text> : null}
       </View>
-    </View>
+    </View></PozadinaIgre>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', paddingHorizontal: 12, backgroundColor: '#9ADFCD' },
-  title: { color: '#F27C8D', fontFamily: 'Baloo2_700Bold', fontSize: 25, textAlign: 'center' },
+  container: { flex: 1, alignItems: 'center', paddingHorizontal: 12 },
+  title: { color: '#285F56', fontFamily: 'Baloo2_700Bold', fontSize: 25, textAlign: 'center', backgroundColor: '#F2F58C', borderColor: '#EBAE75', borderWidth: 2, borderRadius: 30, paddingHorizontal: 20 },
   instruction: { maxWidth: 500, marginBottom: 6, color: '#244D43', fontFamily: 'Baloo2_400Regular', fontSize: 14, textAlign: 'center' },
   boardArea: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingBottom: 8 },
   board: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 760, gap: 8 },
   footer: { alignItems: 'center', alignSelf: 'stretch', paddingTop: 4 },
   itemTile: { alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 14 },
   itemTileDragging: { zIndex: 10, elevation: 8, borderColor: '#7048E8', backgroundColor: '#FFF6B0', shadowColor: '#263B35', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 5 } },
-  groupTile: { minWidth: 0, minHeight: 112, padding: 8, backgroundColor: '#F7FFF6', borderWidth: 3, borderColor: '#4B8E72', borderRadius: 16, gap: 6 },
-  groupTileHovered: { borderColor: '#7048E8', borderWidth: 5, backgroundColor: '#F1ECFF', transform: [{ scale: 1.015 }] },
+  groupTile: { minWidth: 0, minHeight: 142, padding: 8, backgroundColor: '#F7FFF6', borderWidth: 3, borderColor: '#4B8E72', borderRadius: 16, gap: 6 },
+  groupTileHovered: { borderColor: '#7048E8', backgroundColor: '#F1ECFF' },
   groupHeader: { minHeight: 48, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3 },
   groupImage: { width: 30, height: 30 },
   groupName: { flexShrink: 1, color: '#193D34', fontFamily: 'Baloo2_700Bold', fontSize: 16, textAlign: 'center' },
   dropHint: { color: '#55756B', fontFamily: 'Baloo2_400Regular', fontSize: 12, textAlign: 'center' },
-  assignedItems: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-  assignedItem: { minWidth: 72, minHeight: 64, alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#D8F5E8', borderWidth: 2, borderColor: '#399779', borderRadius: 12 },
-  assignedImage: { width: 72, height: 58 },
+  assignedItems: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 3 },
+  assignedItem: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', padding: 2, backgroundColor: '#D8F5E8', borderWidth: 1, borderColor: '#399779', borderRadius: 8 },
+  assignedImage: { width: 39, height: 39 },
+  feedbackArea: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   tileText: { color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 13, textAlign: 'center' },
-  feedback: { marginTop: 4, color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 14, textAlign: 'center' },
+  feedback: { marginTop: 4, color: '#285F56', backgroundColor: '#FFF3AE', borderColor: '#EBAE75', borderWidth: 1, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, fontFamily: 'Baloo2_700Bold', fontSize: 14, textAlign: 'center' },
   complete: { marginTop: 4, color: '#16775E', fontFamily: 'Baloo2_700Bold', fontSize: 18, textAlign: 'center' },
   progress: { marginTop: 2, marginBottom: 2, color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 13 },
 });

@@ -1,7 +1,10 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { dohvatiLokalniProfil, najboljiBodoviPoAktivnosti, obrisiLokalneRezultate, type LokalniProfil } from '../lib/lokalni-rezultati';
+import { dohvatiLokalniProfil, type LokalniProfil } from '../lib/lokalni-rezultati';
+import { pokusajiApi, type Napredak } from '../api/pokusaji';
+import { PozadinaIgre } from '../components/pozadina-igre';
+import { nazivBodova } from '../lib/bodovi-tekst';
 
 type Igrica = { id: number; idKategorije: number; naziv: string; opis: string | null; status: string };
 type Nivo = { id: number; idIgrice: number; redniBroj: number; naziv: string; bodoviZaOtkljucavanje: number };
@@ -22,22 +25,24 @@ export default function IgriceScreen() {
   const [aktivnosti, setAktivnosti] = useState<Aktivnost[]>([]);
   const [tipovi, setTipovi] = useState<TipAktivnosti[]>([]);
   const [profil, setProfil] = useState<LokalniProfil | null>(null);
-  const [bodoviPoAktivnosti, setBodoviPoAktivnosti] = useState<Record<string, number>>({});
+  const [napredak, setNapredak] = useState<Napredak | null>(null);
   const [stanjeNapretka, setStanjeNapretka] = useState<'ucitava' | 'spremno' | 'greska'>('ucitava');
-  const [potvrdaBrisanja, setPotvrdaBrisanja] = useState(false);
-  const [brisanje, setBrisanje] = useState(false);
-  const [porukaBrisanja, setPorukaBrisanja] = useState('');
+  const [pokreceNivo, setPokreceNivo] = useState(false);
+  const [porukaNivoa, setPorukaNivoa] = useState('');
+  const pokretanjeNivoa = useRef(false);
 
   // Ponovno čitamo nakon povratka iz igre jer se rezultat mogao promijeniti.
   useFocusEffect(useCallback(() => {
     let aktivan = true;
     setStanjeNapretka('ucitava');
+    setNapredak(null);
     dohvatiLokalniProfil().then(async odabrani => {
       if (!aktivan) return;
       setProfil(odabrani);
-      const bodovi = odabrani && apiUrl ? await najboljiBodoviPoAktivnosti(odabrani, apiUrl) : {};
+      const id = odabrani && /^igrac:(\d+)$/.exec(odabrani.id)?.[1];
+      const bodovi = id ? await pokusajiApi.napredak(Number(id)) : null;
       if (aktivan) {
-        setBodoviPoAktivnosti(bodovi);
+        setNapredak(bodovi);
         setStanjeNapretka('spremno');
       }
     }).catch(() => { if (aktivan) setStanjeNapretka('greska'); });
@@ -85,24 +90,10 @@ export default function IgriceScreen() {
   const vidljiveIgrice = igrice.filter((igra) => igra.idKategorije === Number(kategorijaId) && igra.status === 'AKTIVNA');
   const vidljiviNivoi = nivoi.filter((nivo) => nivo.idIgrice === odabrana?.id).sort((a, b) => a.redniBroj - b.redniBroj);
   const aktivnostiNivoa = aktivnosti.filter((a) => a.idNivoa === odabraniNivo?.id).sort((a, b) => a.redniBroj - b.redniBroj);
-  // Najbolji rezultat po aktivnosti računa se samo unutar odabrane igrice.
-  const nivoiIgrice = new Set(nivoi.filter(n => n.idIgrice === odabrana?.id).map(n => n.id));
-  const zadaciIgrice = new Set(aktivnosti.filter(a => nivoiIgrice.has(a.idNivoa)).map(a => String(a.id)));
-  const ukupnoBodova = [...zadaciIgrice].reduce((zbir, id) => zbir + (bodoviPoAktivnosti[id] ?? 0), 0);
-
-  const obrisiRezultate = async () => {
-    if (!profil || !apiUrl || brisanje) return;
-    setBrisanje(true);
-    setPorukaBrisanja('');
-    try {
-      await obrisiLokalneRezultate(profil, apiUrl);
-      setBodoviPoAktivnosti({});
-      setPotvrdaBrisanja(false);
-      setPorukaBrisanja('Probni rezultati su obrisani na ovom uređaju.');
-    } catch {
-      setPorukaBrisanja('Rezultati nisu obrisani. Pokušaj ponovo.');
-    } finally { setBrisanje(false); }
-  };
+  const podrzanNivo = aktivnostiNivoa.length > 0 && aktivnostiNivoa.every(a =>
+    ['memorija', 'osmosmjerka', 'pitanje', 'spajanje', 'razvrstavanje'].includes(tipovi.find(t => t.id === a.idTipa)?.oznaka.toLowerCase() ?? ''));
+  const ukupnoBodova = napredak?.nivoi.filter(n => n.idIgrice === odabrana?.id)
+    .reduce((zbir, n) => zbir + n.najboljiBodovi, 0) ?? 0;
 
   const nazad = () => {
     if (odabraniNivo) setOdabraniNivo(null);
@@ -112,8 +103,21 @@ export default function IgriceScreen() {
     else router.replace('/categories');
   };
 
+  const zapocniNivo = async (nivo: Nivo) => {
+    if (pokretanjeNivoa.current || !odabrana) return;
+    if (!profil) { setPorukaNivoa('Izaberi profil povezan s nalogom.'); return; }
+    const idIgraca = /^igrac:(\d+)$/.exec(profil.id)?.[1];
+    if (!idIgraca || !Number.isSafeInteger(Number(idIgraca))) { setPorukaNivoa('Izaberi profil povezan s nalogom.'); return; }
+    pokretanjeNivoa.current = true; setPokreceNivo(true); setPorukaNivoa('');
+    try {
+      const novi = await pokusajiApi.zapocni(Number(idIgraca), odabrana.id, nivo.id);
+      router.push({ pathname: '/tok-nivoa' as never, params: { idPokusaja: String(novi.id), naziv: nivo.naziv } } as never);
+    } catch (e) { setPorukaNivoa(e instanceof Error ? e.message : 'Nivo nije moguće pokrenuti.'); }
+    finally { pokretanjeNivoa.current = false; setPokreceNivo(false); }
+  };
+
   return (
-    <View style={styles.page}>
+    <PozadinaIgre><View style={styles.page}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={nazad} style={styles.back}>
           <Text style={styles.backText}>‹</Text>
@@ -126,6 +130,12 @@ export default function IgriceScreen() {
         <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.name}>Pokušaj ponovo</Text></Pressable></View>
       ) : odabraniNivo ? (
         <ScrollView contentContainerStyle={styles.content}>
+          {podrzanNivo ? <View>
+            <Pressable accessibilityRole="button" disabled={pokreceNivo} onPress={() => void zapocniNivo(odabraniNivo)} style={styles.retry}>
+              <Text style={styles.name}>{pokreceNivo ? 'Pokrećemo...' : 'Započni nivo'}</Text>
+            </Pressable>
+            {porukaNivoa ? <Text style={styles.hint}>{porukaNivoa}</Text> : null}
+          </View> : null}
           <Text style={styles.subtitle}>Izaberi aktivnost!</Text>
           <View style={styles.list}>
             {aktivnostiNivoa.length === 0 ? <Text style={styles.message}>Ovaj nivo još nema aktivnosti.</Text> : aktivnostiNivoa.map((aktivnost) => {
@@ -150,29 +160,26 @@ export default function IgriceScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={styles.subtitle}>{odabrana ? 'Izaberi nivo!' : 'Izaberi igricu!'}</Text>
+          {porukaNivoa ? <Text style={styles.hint}>{porukaNivoa}</Text> : null}
           {odabrana ? <Text style={styles.hint}>
-            {stanjeNapretka === 'ucitava' ? 'Učitavamo probne bodove...' :
-              stanjeNapretka === 'greska' ? 'Ne možemo učitati bodove na ovom uređaju.' :
-              profil ? `Profil ${profil.ime}: ${ukupnoBodova} bodova u ovoj igrici · probno na uređaju` :
+            {stanjeNapretka === 'ucitava' ? 'Učitavamo bodove...' :
+              stanjeNapretka === 'greska' ? 'Ne možemo učitati bodove. Provjeri prijavu i vezu sa serverom.' :
+              profil && napredak ? `Profil ${profil.ime}: ${ukupnoBodova} ${nazivBodova(ukupnoBodova)} u ovoj igrici` :
               'Izaberi profil na početku da bi se bodovi sačuvali.'}
           </Text> : null}
-          {odabrana && profil && stanjeNapretka === 'spremno' ? <View>
-            {porukaBrisanja ? <Text style={styles.hint}>{porukaBrisanja}</Text> : null}
-            {!potvrdaBrisanja ? <Pressable accessibilityRole="button" onPress={() => { setPorukaBrisanja(''); setPotvrdaBrisanja(true); }}>
-              <Text style={styles.hint}>Obriši probne rezultate profila</Text>
-            </Pressable> : <View>
-              <Text style={styles.hint}>Obrisati sve probne rezultate profila {profil.ime} na ovom uređaju za ovaj server? Brišu se bodovi, pokušaji i rekordi iz svih potkategorija. Profil i avatar ostaju.</Text>
-              <Pressable accessibilityRole="button" disabled={brisanje} onPress={() => void obrisiRezultate()}><Text style={styles.hint}>{brisanje ? 'Brišemo...' : 'Da, obriši rezultate'}</Text></Pressable>
-              <Pressable accessibilityRole="button" disabled={brisanje} onPress={() => setPotvrdaBrisanja(false)}><Text style={styles.hint}>Odustani</Text></Pressable>
-            </View>}
-          </View> : null}
           <View style={styles.list}>
             {odabrana ? (
               vidljiviNivoi.length === 0 ? <Text style={styles.message}>Za ovu igricu još nema nivoa.</Text> :
               vidljiviNivoi.map((nivo) => {
                 const zakljucan = nivo.bodoviZaOtkljucavanje > 0 &&
-                  (stanjeNapretka !== 'spremno' || !profil || ukupnoBodova < nivo.bodoviZaOtkljucavanje);
-                return <Pressable key={nivo.id} accessibilityRole="button" accessibilityState={{ disabled: zakljucan }} disabled={zakljucan} onPress={() => setOdabraniNivo(nivo)} style={[styles.card, zakljucan && styles.locked]}>
+                  (stanjeNapretka !== 'spremno' || !profil || !napredak || ukupnoBodova < nivo.bodoviZaOtkljucavanje);
+                return <Pressable key={nivo.id} accessibilityRole="button" accessibilityState={{ disabled: zakljucan || pokreceNivo }} disabled={zakljucan || pokreceNivo} onPress={() => {
+                  const zadaci = aktivnosti.filter(a => a.idNivoa === nivo.id);
+                  const povezani = zadaci.length > 0 && zadaci.every(a => ['memorija', 'osmosmjerka', 'pitanje', 'spajanje', 'razvrstavanje'].includes(tipovi.find(t => t.id === a.idTipa)?.oznaka.toLowerCase() ?? ''));
+                  setPorukaNivoa('');
+                  if (povezani) void zapocniNivo(nivo);
+                  else setOdabraniNivo(nivo);
+                }} style={[styles.card, zakljucan && styles.locked]}>
                   <View style={styles.circle}><Text style={styles.number}>{nivo.redniBroj}</Text></View>
                   <Text style={styles.name}>{nivo.naziv || `Nivo ${nivo.redniBroj}`}</Text>
                   <Text style={styles.description}>{zakljucan ? '🔒 Zaključan' : 'Otključan'}</Text>
@@ -192,24 +199,24 @@ export default function IgriceScreen() {
           </View>
         </ScrollView>
       )}
-    </View>
+    </View></PozadinaIgre>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#B5EADF', paddingTop: 56, paddingHorizontal: 20 },
+  page: { flex: 1, paddingTop: 56, paddingHorizontal: 20 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   back: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5B3', alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 36, lineHeight: 40, color: '#317e72' },
-  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#FFDAD0', borderRadius: 24, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#80575A', marginRight: 58 },
+  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#F2F58C', borderColor: '#EBAE75', borderWidth: 2, borderRadius: 32, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#285F56', marginRight: 58 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   content: { paddingBottom: 48 },
-  subtitle: { textAlign: 'center', marginVertical: 18, fontFamily: 'Baloo2_400Regular', fontSize: 18, color: '#285F56' },
+  subtitle: { textAlign: 'center', marginVertical: 18, fontFamily: 'Baloo2_700Bold', fontSize: 19, color: '#285F56' },
   list: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 16 },
-  card: { width: '43%', maxWidth: 200, minHeight: 150, alignItems: 'center', padding: 12, borderRadius: 24, backgroundColor: '#F5FCF7' },
+  card: { width: '43%', maxWidth: 200, minHeight: 150, alignItems: 'center', padding: 12, borderRadius: 28, borderWidth: 2, borderColor: '#F7C7B8', backgroundColor: '#F9FFF6' },
   locked: { opacity: 0.55 },
-  circle: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#FFF3AE', alignItems: 'center', justifyContent: 'center' },
-  number: { fontFamily: 'Baloo2_700Bold', fontSize: 32, color: '#D28C48' },
+  circle: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', alignItems: 'center', justifyContent: 'center' },
+  number: { fontFamily: 'Baloo2_700Bold', fontSize: 32, color: '#472C50' },
   name: { fontFamily: 'Baloo2_700Bold', fontSize: 18, color: '#25665B', textAlign: 'center', marginTop: 8 },
   description: { fontFamily: 'Baloo2_400Regular', fontSize: 13, color: '#476D65', textAlign: 'center' },
   message: { fontFamily: 'Baloo2_400Regular', color: '#285F56', textAlign: 'center', fontSize: 16 },

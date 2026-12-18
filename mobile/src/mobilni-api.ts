@@ -34,5 +34,11 @@ export async function mobilniApi(path: string, options: RequestInit = {}, traziC
 export async function provjeriOdgovor(odgovor: Response, fallback: string) {
   if (odgovor.ok) return;
   const problem = await odgovor.json().catch(() => null);
-  throw new Error(typeof problem?.detail === 'string' ? problem.detail : fallback);
+  if (odgovor.status === 401) throw new Error('Prijava je istekla. Prijavi se ponovo.');
+  if (odgovor.status === 403) throw new Error('Zahtjev je odbijen. Provjeri prijavu i pokušaj ponovo.');
+  if (odgovor.status === 404 && typeof problem?.detail !== 'string') {
+    throw new Error('Tražena ruta nije dostupna. Provjeri da li je backend pokrenut s najnovijim izmjenama.');
+  }
+  const detalj = typeof problem?.detail === 'string' ? problem.detail : fallback;
+  throw new Error(`${detalj} (HTTP ${odgovor.status})`);
 }
