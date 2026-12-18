@@ -265,7 +265,10 @@ export function KatalogKategorija() {
       naziv={stavka.naziv}
       tema={tema}
       glavniEkran={glavniEkran}
-      onPress={() => router.push({ pathname: './katalog-kategorija', params: { id: String(stavka.id) } })}
+      onPress={() => stavka.naziv === 'Čitanje bajki'
+  ? router.push('/bajka-citanje?probno=1')
+  : router.push({ pathname: './katalog-kategorija', params: { id: String(stavka.id) } })
+}
     />
   ));
   const plociceIgrica = igrice?.map((igrica) => {
