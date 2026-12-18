@@ -23,16 +23,19 @@ public class PokusajIgreService {
     private final NivoRepository nivoi;
     private final PristupIgraca pristup;
     private final PokusajAktivnostiService pokusajAktivnosti;
+    private final OdabraneAktivnostiRepository odabrane;
 
     public PokusajIgreService(PokusajIgreRepository igre, PokusajAktivnostiRepository pokusaji,
                               AktivnostRepository aktivnosti, NivoRepository nivoi,
-                              PristupIgraca pristup, PokusajAktivnostiService pokusajAktivnosti) {
+                              PristupIgraca pristup, PokusajAktivnostiService pokusajAktivnosti,
+                              OdabraneAktivnostiRepository odabrane) {
         this.igre = igre;
         this.pokusaji = pokusaji;
         this.aktivnosti = aktivnosti;
         this.nivoi = nivoi;
         this.pristup = pristup;
         this.pokusajAktivnosti = pokusajAktivnosti;
+        this.odabrane = odabrane;
     }
 
     @Transactional
@@ -46,12 +49,38 @@ public class PokusajIgreService {
         if (!"AKTIVNA".equals(nivo.getIgrica().getStatus())) {
             throw new ApiException(CONFLICT, "Igrica nije aktivna.");
         }
+        // Novi ulazak u isti nivo završava prethodne nezatvorene pokušaje tog profila.
+        for (var prethodnaIgra : igre.otvoreniZaNivo(zahtjev.idIgraca(), nivo.getId(), Status.U_TOKU)) {
+            var zapoceti = pokusaji.findByIdPokusajaIgreOrderByIdAsc(prethodnaIgra.getId());
+            prethodnaIgra.evidentirajBodove(bodovi(prethodnaIgra, zapoceti));
+            prethodnaIgra.zatvori(Status.PREKINUT, sada());
+        }
+        igre.flush();
+        Integer prag = nivo.getBodoviZaOtkljucavanje();
+        if (prag != null && prag > 0) {
+            var najbolji = new HashMap<Long, Long>();
+            for (var rezultat : igre.findByIdIgracaAndStatusInOrderByIdNivoa(zahtjev.idIgraca(), List.of(Status.ZAVRSEN, Status.PREKINUT, Status.U_TOKU))) {
+                if (rezultat.getIdIgrice() == zahtjev.idIgrice()) {
+                    najbolji.merge(rezultat.getIdNivoa(), rezultat.getOsvojeniBodovi(), Math::max);
+                }
+            }
+            if (najbolji.values().stream().mapToLong(Long::longValue).sum() < prag) {
+                throw new ApiException(FORBIDDEN, "Nivo još nije otključan.");
+            }
+        }
         var zadaci = aktivnosti.findByNivoIdOrderByRedniBrojAsc(nivo.getId());
         if (zadaci.isEmpty()) throw new ApiException(CONFLICT, "Nivo nema aktivnosti.");
-        long maksimum = zadaci.stream().mapToLong(Aktivnost::getBrojBodova).sum();
+        var prethodni = odabrane.prethodni(zahtjev.idIgraca(), nivo.getId())
+                .map(odabrane::dohvati).orElse(List.of()).stream().map(OdabraneAktivnostiRepository.Odabrana::idAktivnosti).toList();
+        var izbor = IzborAktivnosti.odaberi(zadaci, prethodni, new Random());
+        long maksimum = izbor.stream().mapToLong(Aktivnost::getBrojBodova).sum();
         if (maksimum > 0xffff_ffffL) throw new ApiException(CONFLICT, "Nivo ima previše bodova.");
         var igra = igre.save(new PokusajIgre(zahtjev.idIgraca(), zahtjev.idIgrice(),
                 nivo.getId(), maksimum, sada()));
+        for (int i = 0; i < izbor.size(); i++) {
+            var aktivnost = izbor.get(i);
+            odabrane.sacuvaj(igra.getId(), aktivnost.getId(), i + 1, aktivnost.getBrojBodova());
+        }
         return sazetak(igra, List.of());
     }
 
@@ -82,14 +111,23 @@ public class PokusajIgreService {
             var zavrseni = new HashSet<Long>();
             zapoceti.stream().filter(p -> p.getVrijemeZavrsetka() != null)
                     .forEach(p -> zavrseni.add(p.getIdAktivnosti()));
-            var zadaci = aktivnosti.findByNivoIdOrderByRedniBrojAsc(igra.getIdNivoa());
-            if (zadaci.isEmpty() || zadaci.stream().anyMatch(a -> !zavrseni.contains(a.getId()))) {
+            var izbor = odabrane.dohvati(id);
+            var potrebni = izbor.isEmpty()
+                    ? aktivnosti.findByNivoIdOrderByRedniBrojAsc(igra.getIdNivoa()).stream().map(Aktivnost::getId).toList()
+                    : izbor.stream().map(OdabraneAktivnostiRepository.Odabrana::idAktivnosti).toList();
+            if (potrebni.isEmpty() || potrebni.stream().anyMatch(a -> !zavrseni.contains(a))) {
                 throw new ApiException(CONFLICT, "Završite sve aktivnosti nivoa.");
             }
         }
         igra.evidentirajBodove(bodovi(igra, zapoceti));
         igra.zatvori(status, sada());
         return odgovor(igra);
+    }
+
+    public List<OdabraneAktivnostiRepository.Odabrana> odabraneAktivnosti(long id) {
+        var igra = igre.findById(id).orElseThrow(PokusajIgreService::nijePronadjen);
+        pristup.provjeri(igra.getIdIgraca());
+        return odabrane.dohvati(id);
     }
 
     private PokusajIgreResponse odgovor(PokusajIgre igra) {

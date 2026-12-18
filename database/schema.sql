@@ -359,6 +359,20 @@ COLLATE = utf8mb4_unicode_ci;
 -- -----------------------------------------------------
 -- Table `curiosity_corner`.`pokusaj_aktivnosti`
 -- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `curiosity_corner`.`odabrana_aktivnost_pokusaja` (
+  `IdPokusajaIgre` BIGINT UNSIGNED NOT NULL,
+  `IdAktivnosti` BIGINT UNSIGNED NOT NULL,
+  `RedniBroj` INT UNSIGNED NOT NULL,
+  `MaksimalniBodovi` INT UNSIGNED NOT NULL,
+  PRIMARY KEY (`IdPokusajaIgre`, `IdAktivnosti`),
+  UNIQUE KEY `UQ_ODABRANA_AKTIVNOST_REDOSLIJED` (`IdPokusajaIgre`, `RedniBroj`),
+  KEY `IX_ODABRANA_AKTIVNOST` (`IdAktivnosti`),
+  CONSTRAINT `FK_ODABRANA_AKTIVNOST_POKUSAJ` FOREIGN KEY (`IdPokusajaIgre`)
+    REFERENCES `curiosity_corner`.`pokusaj_igre` (`IdPokusajaIgre`) ON DELETE CASCADE,
+  CONSTRAINT `FK_ODABRANA_AKTIVNOST_AKTIVNOST` FOREIGN KEY (`IdAktivnosti`)
+    REFERENCES `curiosity_corner`.`aktivnost` (`IdAktivnosti`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `curiosity_corner`.`pokusaj_aktivnosti` (
   `IdPokusajaAktivnosti` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `IdPokusajaIgre` BIGINT UNSIGNED NOT NULL,
@@ -389,6 +403,14 @@ COLLATE = utf8mb4_unicode_ci;
 -- -----------------------------------------------------
 -- Table `curiosity_corner`.`rezultat_osmosmjerke`
 -- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `curiosity_corner`.`mreza_osmosmjerke_pokusaja` (
+  `IdPokusajaAktivnosti` BIGINT UNSIGNED NOT NULL,
+  `Mreza` JSON NOT NULL,
+  PRIMARY KEY (`IdPokusajaAktivnosti`),
+  CONSTRAINT `FK_MREZA_OSMOSMJERKE_POKUSAJ` FOREIGN KEY (`IdPokusajaAktivnosti`)
+    REFERENCES `curiosity_corner`.`pokusaj_aktivnosti` (`IdPokusajaAktivnosti`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `curiosity_corner`.`rezultat_osmosmjerke` (
   `IdPokusajaAktivnosti` BIGINT UNSIGNED NOT NULL,
   `BrojPronadjenihRijeci` INT UNSIGNED NOT NULL,
