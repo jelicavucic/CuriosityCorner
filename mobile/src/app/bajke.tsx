@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Image, ImageBackground, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import BajkaCitanjeScreen from './bajka-citanje';
 
 
 export default function CategoriesScreen() {
@@ -46,7 +47,7 @@ export default function CategoriesScreen() {
         
             <View style={styles.row}>
                 <View style={styles.buttonWrapper}>
-                    <TouchableOpacity style={[styles.yellowCircle]}>
+                    <TouchableOpacity style={[styles.yellowCircle]}  onPress={() => router.push('/bajka-citanje')}>
                         <Image
                             source={require('../../assets/images/citanjeBajki.png')}
                             style={[styles.imageStyle, {height:90, width: 90}]}
