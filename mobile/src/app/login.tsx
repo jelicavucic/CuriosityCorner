@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File, Paths } from 'expo-file-system';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Label, useFocusEffect, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { apiUrl, mobilniApi, provjeriOdgovor } from '../mobilni-api';
+import { SUPPORTED_BLUR_EFFECTS } from 'expo-router/build/native-tabs/types.js';
 
 const skriveniProfiliKey = 'curiosity-corner:skriveni-profili:v1';
 const boje = ['#F27C8D', '#4472C4', '#3CB878', '#F2A93B', '#9B59B6'];
@@ -74,7 +75,7 @@ const CENTER = PENTAGON_SIZE / 2;
 const RADIUS = 105;
 const CIRCLE_SIZE = 90;
 
-// 5 tačaka ravnomerno raspoređenih po krugu (počevši od vrha, u smeru kazaljke)
+// 5 tačaka ravnomijerno raspoređenih po krugu (počevši od vrha, u smjeru kazaljke)
 const pentagonPoints = [0, 1, 2, 3, 4].map((i) => {
   const angle = (-90 + i * 72) * (Math.PI / 180);
   return {
@@ -163,7 +164,9 @@ export default function LoginScreen() {
   const dodajProfil = () => {
     if (!profilesReady || !prijavljen) return;
     if (profiles.every(Boolean)) {
-      setProfilesError('Ukloni jedan profil iz prikaza da oslobodiš mjesto.');
+      const poruka = 'Kako biste kreirali dodatni nalog, neophodno je obrisati jedan postojeći. Dozvoljen broj naloga je 5.';
+      if (Platform.OS === 'web') window.alert(poruka);
+      else Alert.alert(poruka);
       return;
     }
     router.push('/signup');
@@ -245,7 +248,7 @@ export default function LoginScreen() {
     const profil = profiles[index];
 
     if (!profil) {
-      // Nema naloga na ovom mestu -> kreiranje novog naloga
+      // Nema naloga na ovom mjestu -> kreiranje novog naloga
       dodajProfil();
       return;
     }
@@ -283,7 +286,7 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+      <TouchableOpacity style={styles.backButton} onPress={() => router.dismissTo('/')}>
         <Image source={require('../../assets/images/back.png')} style={styles.backIcon} resizeMode="contain" />
       </TouchableOpacity>
 
@@ -301,6 +304,7 @@ export default function LoginScreen() {
         {profilesError && <Text style={styles.avatarMessage}>{profilesError}</Text>}
         {!profilesReady ? <ActivityIndicator /> : !prijavljen ? (
           <View style={styles.formaPrijave}>
+            <Text style={styles.loginText} > Prijavi se! </Text>
             <TextInput style={styles.unosPrijave} accessibilityLabel="E-mail" placeholder="E-mail"
               value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none"
               autoComplete="email" />
@@ -311,7 +315,7 @@ export default function LoginScreen() {
               <Text style={styles.createButtonText}>{prijavaUToku ? 'Prijava…' : 'Prijavi se'}</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => router.push('/signUpFirst')}>
-              <Text style={styles.avatarMessage}>Registruj nalog ili potvrdi e-mail</Text>
+              <Text style={styles.avatarMessage}>Nemaš registrovan nalog? Registruj se.</Text>
             </TouchableOpacity>
           </View>
         ) : <>
@@ -415,8 +419,8 @@ export default function LoginScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Ukloniti profil?</Text>
-            <Text style={styles.avatarMessage}>{profilZaBrisanje?.name} bit će uklonjen iz petougla na ovom uređaju.</Text>
+            <Text style={styles.modalTitle}>Uklanjanje profila</Text>
+            <Text style={styles.avatarMessage}>Da li ste sigurni da želite ukloniti profil: {profilZaBrisanje?.name}?</Text>
             <View style={styles.deleteActions}>
               <TouchableOpacity accessibilityRole="button" disabled={briseSe} onPress={() => setBrisanjeIndex(null)}
                 style={styles.modalCloseButton}>
@@ -484,9 +488,9 @@ const styles = StyleSheet.create({
     width: '90%',
     borderWidth: 1,
     borderColor: '#F27C8D',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    borderRadius: 45,
+    paddingHorizontal: 20,
+    paddingVertical: 25,
     backgroundColor: '#fff',
   },
   deleteBadge: {
@@ -622,10 +626,11 @@ const styles = StyleSheet.create({
 
   createButton: {
     backgroundColor: '#C2EFEC',
-    paddingVertical: 16,
-    borderRadius: 30,
+    paddingVertical: 30,
+    borderRadius: 100,
     alignItems: 'center',
     marginTop: 70,
+    paddingHorizontal: 12,
   },
 
   createButtonText: {
@@ -698,5 +703,15 @@ const styles = StyleSheet.create({
     fontFamily: 'Baloo2_700Bold',
     color: '#F27C8D',
   },
+
+  loginText: {
+      fontFamily: 'Baloo2_700Bold',
+      paddingHorizontal: 25,
+      color: '#1e594f',
+      marginBottom: 50,
+      textShadowColor: '#c6dfed',
+      fontSize: 25,
+      textAlign: 'center',
+  }
 
 });
