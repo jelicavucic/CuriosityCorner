@@ -77,6 +77,7 @@ class AdminAuthTests {
         assertEquals(401, posalji("GET", "/api/admin/auth/me", null, null).statusCode());
         assertEquals(401, posalji("GET", "/api/pokusaji-igre/30", null, null).statusCode());
         assertEquals(401, posalji("GET", "/api/igraci/5/napredak", null, null).statusCode());
+        assertEquals(401, posalji("GET", "/api/igraci/5/rezultati-aktivnosti", null, null).statusCode());
         assertEquals(401, posalji("GET", "/api/admin/aktivnosti/1/pitanje", null, null).statusCode());
         assertEquals(403, posalji("POST", "/api/kategorije", "{}", null).statusCode());
 
