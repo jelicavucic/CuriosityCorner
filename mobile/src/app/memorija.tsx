@@ -106,7 +106,7 @@ export default function MemorijaScreen() {
       if (serverski && !ispravanPokusaj) throw new Error('Neispravan pokušaj.');
       const odgovor = serverski
         ? await mobilniApi(`/api/pokusaji-aktivnosti/${idPokusajaAktivnosti}/memorija`, { method: 'GET', signal })
-        : await fetch(`${apiUrl}/api/aktivnosti/${id}/memorija`, { signal });
+        : await mobilniApi(`/api/aktivnosti/${id}/memorija`, { signal });
       await provjeriOdgovor(odgovor, 'Memorija nije dostupna.');
       const odgovorPodaci = await odgovor.json();
       const stanje: ServerskaMemorija | null = serverski ? odgovorPodaci : null;

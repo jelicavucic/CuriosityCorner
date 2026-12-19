@@ -5,13 +5,13 @@ import { dohvatiLokalniProfil, type LokalniProfil } from '../lib/lokalni-rezulta
 import { pokusajiApi, type Napredak } from '../api/pokusaji';
 import { PozadinaIgre } from '../components/pozadina-igre';
 import { nazivBodova } from '../lib/bodovi-tekst';
+import { mobilniApi } from '../mobilni-api';
 
 type Igrica = { id: number; idKategorije: number; naziv: string; opis: string | null; status: string };
 type Nivo = { id: number; idIgrice: number; redniBroj: number; naziv: string; bodoviZaOtkljucavanje: number };
 type Aktivnost = { id: number; idNivoa: number; idTipa: number; redniBroj: number; uputstvo: string; brojBodova: number };
 type TipAktivnosti = { id: number; oznaka: string };
 
-const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 export default function IgriceScreen() {
   const router = useRouter();
@@ -53,12 +53,11 @@ export default function IgriceScreen() {
     setUcitavanje(true);
     setGreska(null);
     try {
-      if (!apiUrl) throw new Error('Nedostaje adresa servera.');
       const [odgovorIgrice, odgovorNivoi, odgovorAktivnosti, odgovorTipovi] = await Promise.all([
-        fetch(`${apiUrl}/api/igrice`, { signal }),
-        fetch(`${apiUrl}/api/nivoi`, { signal }),
-        fetch(`${apiUrl}/api/aktivnosti`, { signal }),
-        fetch(`${apiUrl}/api/tipovi-aktivnosti`, { signal }),
+        mobilniApi('/api/igrice', { signal }),
+        mobilniApi('/api/nivoi', { signal }),
+        mobilniApi('/api/aktivnosti', { signal }),
+        mobilniApi('/api/tipovi-aktivnosti', { signal }),
       ]);
       if (![odgovorIgrice, odgovorNivoi, odgovorAktivnosti, odgovorTipovi].every((r) => r.ok)) throw new Error('Server nije vratio podatke.');
       const [podaciIgrice, podaciNivoi, podaciAktivnosti, podaciTipovi] = await Promise.all([
@@ -75,7 +74,7 @@ export default function IgriceScreen() {
         setTipovi(podaciTipovi);
       }
     } catch {
-      if (!signal?.aborted) setGreska(apiUrl ? 'Ne možemo učitati igrice i nivoe. Provjeri vezu sa serverom.' : 'Adresa servera nije podešena.');
+      if (!signal?.aborted) setGreska('Ne možemo učitati igrice i nivoe. Provjeri vezu sa serverom.');
     } finally {
       if (!signal?.aborted) setUcitavanje(false);
     }

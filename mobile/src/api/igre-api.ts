@@ -1,4 +1,5 @@
 import { zaglavljaZaCitanje, zaglavljaZaUpis } from './sesija';
+import { mobilniApi } from '../mobilni-api';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 
@@ -90,7 +91,7 @@ async function zahtjev<T>(metoda: 'GET' | 'POST' | 'PUT', putanja: string, tijel
   if (!apiUrl) throw new ApiGreska(0, 'Podesi EXPO_PUBLIC_API_URL u mobile/.env.local.');
   let odgovor: Response;
   try {
-    odgovor = await fetch(`${apiUrl}/api${putanja}`, {
+    odgovor = await mobilniApi(`/api${putanja}`, {
       method: metoda,
       credentials: 'include',
       cache: 'no-store',

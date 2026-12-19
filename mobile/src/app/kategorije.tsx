@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
+import { mobilniApi } from '../mobilni-api';
 
 type Kategorija = {
   id: number;
@@ -12,7 +13,6 @@ type Kategorija = {
 };
 
 // U mobile/.env.local podesiti adresu servera dostupnu telefonu.
-const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 export default function KategorijeScreen() {
   const router = useRouter();
@@ -25,15 +25,14 @@ export default function KategorijeScreen() {
     setUcitavanje(true);
     setGreska(null);
     try {
-      if (!apiUrl) throw new Error('Adresa servera nije podešena. Provjeri EXPO_PUBLIC_API_URL.');
-      const odgovor = await fetch(`${apiUrl}/api/kategorije`, { signal });
+      const odgovor = await mobilniApi('/api/kategorije', { signal });
       if (!odgovor.ok) throw new Error('Kategorije trenutno nisu dostupne.');
       const podaci: Kategorija[] = await odgovor.json();
       if (!Array.isArray(podaci)) throw new Error('Podaci kategorija nisu u očekivanom obliku.');
       if (!signal?.aborted) setKategorije(podaci);
     } catch {
       if (!signal?.aborted) {
-        setGreska(apiUrl ? 'Ne možemo učitati kategorije. Provjeri vezu sa serverom.' : 'Adresa servera nije podešena. Provjeri EXPO_PUBLIC_API_URL.');
+        setGreska('Ne možemo učitati kategorije. Provjeri vezu sa serverom.');
       }
     } finally {
       if (!signal?.aborted) setUcitavanje(false);

@@ -131,13 +131,82 @@ Osnovna adresa je `http://localhost:8080`.
 | POST | `/api/avatari` |
 | PUT | `/api/avatari/{id}` |
 | DELETE | `/api/avatari/{id}` |
+| GET | `/api/auth/csrf` |
+| GET | `/api/auth/session` |
+| POST | `/api/auth/login` |
+| POST | `/api/auth/logout` |
+| POST | `/api/registracija/email/posalji-kod` |
+| POST | `/api/registracija/email/potvrdi-kod` |
+| POST | `/api/registracija` ili `/api/igraci` |
+| GET | `/api/igraci` |
+| PUT | `/api/igraci/{id}/avatar` |
 | GET | `/api/aktivnosti/{id}/memorija` |
+| GET | `/api/aktivnosti/{id}/osmosmjerka` |
+| POST | `/api/aktivnosti/{id}/osmosmjerka/provjera` |
 | GET | `/api/aktivnosti/{id}/pitanje` |
 | POST | `/api/aktivnosti/{id}/pitanje/provjera` |
 | GET | `/api/aktivnosti/{id}/spajanje` |
 | POST | `/api/aktivnosti/{id}/spajanje/provjera` |
 | GET | `/api/aktivnosti/{id}/razvrstavanje` |
 | POST | `/api/aktivnosti/{id}/razvrstavanje/provjera` |
+
+### Autentifikacija, profili i trajni pokušaji
+
+Mobilni korisnik prvo dobija CSRF token preko `GET /api/auth/csrf`, zatim šalje
+`POST /api/auth/login` sa `email` i `lozinka`. Klijent mora sačuvati sesijski
+kolačić i CSRF token za POST/PUT zahtjeve. `GET /api/auth/session` vraća trenutno
+prijavljenog korisnika, a `POST /api/auth/logout` završava sesiju.
+
+Registracija koristi dvije rute za potvrdu e-maila: `POST
+/api/registracija/email/posalji-kod` šalje šestocifreni kod, a `POST
+/api/registracija/email/potvrdi-kod` potvrđuje kod. Nakon potvrde se nalog kreira
+preko `POST /api/registracija` (isti zahtjev prihvata i `POST /api/igraci`).
+`GET /api/igraci` vraća profile korisnika, a `PUT /api/igraci/{id}/avatar`
+mijenja avatar izabranog profila.
+
+Nivo se pokreće sa `POST /api/pokusaji-igre` i tijelom
+`{"idIgraca":5,"idIgrice":2,"idNivoa":8}`. Za svaku odabranu aktivnost zatim
+se poziva `POST /api/pokusaji-igre/{id}/pokusaji-aktivnosti` sa
+`{"idAktivnosti":11}`. Stanje se učitava preko `GET /api/pokusaji-igre/{id}` ili
+`GET /api/pokusaji-aktivnosti/{id}`. Nivo se može završiti sa
+`POST /api/pokusaji-igre/{id}/zavrsetak`, a napustiti sa
+`POST /api/pokusaji-igre/{id}/prekid`. Prekid ne briše do tada osvojene bodove.
+
+Rute za trajno čuvanje pojedinačnih aktivnosti su:
+
+| Aktivnost | Rute |
+|---|---|
+| Zajedničko stanje | `GET /api/pokusaji-aktivnosti/{id}`, `GET /api/pokusaji-aktivnosti/{id}/pitanje`, `POST /api/pokusaji-aktivnosti/{id}/odgovori` |
+| Memorija | `GET /api/pokusaji-aktivnosti/{id}/memorija`, `POST /api/pokusaji-aktivnosti/{id}/memorija/potezi`, `POST /api/pokusaji-aktivnosti/{id}/memorija/rezultat` |
+| Osmosmjerka | `GET /api/pokusaji-aktivnosti/{id}/osmosmjerka`, `POST /api/pokusaji-aktivnosti/{id}/osmosmjerka/potezi`, `POST /api/pokusaji-aktivnosti/{id}/osmosmjerka/zavrsetak`, `POST /api/pokusaji-aktivnosti/{id}/osmosmjerka/rezultat` |
+| Spajanje | `POST /api/pokusaji-aktivnosti/{id}/spajanje/potezi` |
+| Razvrstavanje | `POST /api/pokusaji-aktivnosti/{id}/razvrstavanje/potezi` |
+| Slaganje slova | `GET /api/pokusaji-aktivnosti/{id}/slaganje-slova`, `POST /api/pokusaji-aktivnosti/{id}/slova` |
+| Bajka | `GET /api/pokusaji-aktivnosti/{id}/bajka`, `PUT /api/pokusaji-aktivnosti/{id}/pregled-bajke`, `POST /api/pokusaji-aktivnosti/{id}/zavrsetak-bajke` |
+
+### Bodovi i rezultati
+
+Svaki novi potez dobija `idZahtjeva` (UUID). Ako se isti zahtjev ponovi zbog
+mreže, server vraća već sačuvani rezultat i ne dodaje bodove drugi put.
+`osvojeniBodovi` se upisuju u pokušaj aktivnosti, a zbir aktivnosti u pokušaj
+nivoa. Ako se isti nivo ili aktivnost odigra više puta, za napredak se koristi
+najbolji rezultat (`MAX`) za tu aktivnost/nivo, a ne zbir ponovljenih pokušaja.
+Zato se djelimični rezultat, prekid nivoa i izlazak iz aplikacije čuvaju i nakon
+ponovne prijave.
+
+Za ekran napretka koriste se:
+
+| Metoda | Putanja | Opis |
+|---|---|---|
+| GET | `/api/igraci/{id}/napredak` | Najbolji bodovi po završenom nivou i ukupni napredak profila. |
+| GET | `/api/igraci/{id}/pokusaji-igre` | Historija pokušaja nivoa, uključujući status i osvojene bodove. |
+| GET | `/api/igraci/{id}/rezultati-aktivnosti` | Sažetak rezultata po aktivnostima za izabrani profil. |
+| GET | `/api/pokusaji-igre/igraci/{igrac}/memorija/{aktivnost}/rekord` | Najkraće vrijeme uspješnog pokušaja memorije. |
+
+Rezultat memorije i osmosmjerke može se poslati i kao završni sažetak. Za
+memoriju se šalju pronađene kartice, a za osmosmjerku pronađene riječi. Server
+računa srazmjerni dio maksimalnih bodova i završava pokušaj, pa se i djelimični
+rezultati vide u napretku.
 
 Za igre sa statusom `AKTIVNA`, mobilna aplikacija poziva `GET /api/aktivnosti/{id}/spajanje` pri otvaranju aktivnosti.
 

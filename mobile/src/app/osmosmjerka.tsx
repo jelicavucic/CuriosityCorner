@@ -275,7 +275,7 @@ export default function OsmosmjerkaScreen() {
         return;
       }
       if (!apiUrl || !/^\d+$/.test(id ?? '')) throw new Error('Nedostaje adresa ili ID aktivnosti.');
-      const odgovor = await fetch(`${apiUrl}/api/aktivnosti/${id}/osmosmjerka`, { signal });
+      const odgovor = await mobilniApi(`/api/aktivnosti/${id}/osmosmjerka`, { signal });
       if (!odgovor.ok) throw new Error('Osmosmjerka nije dostupna.');
       const rezultat: PodaciOsmosmjerke = await odgovor.json();
       if (!Array.isArray(rezultat.mreza) || rezultat.mreza.length === 0 ||

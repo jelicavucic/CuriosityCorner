@@ -1,9 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { mobilniApi } from '../mobilni-api';
 
 type Kategorija = { id: number; naziv: string; idNadkategorije: number | null };
-const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 // Slike su dio aplikacije; nazivi i hijerarhija dolaze iz baze.
 const slike: Record<string, number> = {
@@ -38,8 +38,7 @@ export default function CategoriesScreen() {
     setUcitavanje(true);
     setGreska('');
     try {
-      if (!apiUrl) throw new Error('Adresa servera nije podešena.');
-      const odgovor = await fetch(`${apiUrl}/api/kategorije`, { signal });
+      const odgovor = await mobilniApi('/api/kategorije', { signal });
       if (!odgovor.ok) throw new Error('Server nije vratio kategorije.');
       const podaci: Kategorija[] = await odgovor.json();
       if (!Array.isArray(podaci)) throw new Error('Neispravni podaci.');
