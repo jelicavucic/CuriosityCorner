@@ -8,11 +8,78 @@ type Profil = { idIgraca: string; ime: string; avatar: Avatar | null };
 
 // TODO: zamijeniti podacima sa API-ja
 const niz = { trenutni: 4, najduzi: 7 };
-const zbirneStatistike = [
-  { broj: '24', naziv: 'Riješene aktivnosti', ikona: '✅', boja: '#E5F5E7' },
-  { broj: '8', naziv: 'Igrica', ikona: '🎮', boja: '#EEE8FA' },
-  { broj: '5', naziv: 'Završeni nivoi', ikona: '🏅', boja: '#FFF2CC' },
-];
+
+type Statistika = { aktivnosti: number; igrice: number; nivoi: number };
+type Rezultat = { idAktivnosti: number; statusAktivnosti: string };
+type Napredak = { brojZavrsenihNivoa: number; nivoi: { idIgrice: number }[] };
+
+async function ucitajStatistiku(id: string, signal: AbortSignal): Promise<Statistika> {
+  async function dohvati(ruta: string) {
+    const odgovor = await mobilniApi('/api/igraci/' + encodeURIComponent(id) + '/' + ruta, { signal });
+    await provjeriOdgovor(odgovor, 'Statistika se nije mogla učitati.');
+    return odgovor.json();
+  }
+
+  const [napredak, rezultati]: [Napredak, Rezultat[]] = await Promise.all([
+    dohvati('napredak'),
+    dohvati('rezultati-aktivnosti'),
+  ]);
+  if (!Array.isArray(napredak?.nivoi) || !Number.isInteger(napredak.brojZavrsenihNivoa)
+      || !Array.isArray(rezultati)) {
+    throw new Error('Neispravan odgovor za statistiku.');
+  }
+  const zavrsene = rezultati.filter(r => r.statusAktivnosti === 'ZAVRSEN');
+  return {
+    aktivnosti: new Set(zavrsene.map(r => r.idAktivnosti)).size,
+    igrice: new Set(napredak.nivoi.map(n => n.idIgrice)).size,
+    nivoi: napredak.brojZavrsenihNivoa,
+  };
+}
+
+function KarticeNapretka({ id }: { id: string }) {
+  const [podaci, setPodaci] = useState<Statistika | null>(null);
+  const [greska, setGreska] = useState<string | null>(null);
+  const [pokusaj, setPokusaj] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    void ucitajStatistiku(id, signal)
+      .then(rezultat => { if (!signal.aborted) setPodaci(rezultat); })
+      .catch(uzrok => {
+        if (!signal.aborted) setGreska(uzrok instanceof Error ? uzrok.message : 'Greška pri učitavanju.');
+      });
+    return () => controller.abort();
+  }, [id, pokusaj]);
+
+  if (greska) return (
+    <View style={styles.profileMessage}>
+      <Text style={styles.profileMessageText}>{greska}</Text>
+      <Pressable accessibilityRole="button" onPress={() => { setGreska(null); setPokusaj(p => p + 1); }}>
+        <Text style={styles.profileMessageText}>Pokušaj ponovo</Text>
+      </Pressable>
+    </View>
+  );
+  if (!podaci) return <ActivityIndicator accessibilityLabel="Učitavam statistiku" color="#238A7B" />;
+
+  const zbirneStatistike = [
+    { broj: podaci.aktivnosti, naziv: 'Završene aktivnosti', ikona: '✅', boja: '#E5F5E7' },
+    { broj: podaci.igrice, naziv: 'Igrica', ikona: '🎮', boja: '#EEE8FA' },
+    { broj: podaci.nivoi, naziv: 'Završeni nivoi', ikona: '🏅', boja: '#FFF2CC' },
+  ];
+  return (
+    <View style={styles.summaryRow}>
+      {zbirneStatistike.map((stat) => (
+        <View key={stat.naziv} style={[styles.summaryCard, { backgroundColor: stat.boja }]}>
+          <View style={styles.summaryMark}><Text style={styles.summaryMarkText}>{stat.ikona}</Text></View>
+          <Text style={styles.summaryNumber}>{stat.broj}</Text>
+          <Text style={styles.summaryLabel}>{stat.naziv}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 
 // TODO: zamijeniti podacima sa API-ja
 const kategorije = [
@@ -131,15 +198,7 @@ export default function NapredakScreen() {
         </View>
       </View>
 
-      <View style={styles.summaryRow}>
-        {zbirneStatistike.map((stat) => (
-          <View key={stat.naziv} style={[styles.summaryCard, { backgroundColor: stat.boja }]}>
-            <View style={styles.summaryMark}><Text style={styles.summaryMarkText}>{stat.ikona}</Text></View>
-            <Text style={styles.summaryNumber}>{stat.broj}</Text>
-            <Text style={styles.summaryLabel}>{stat.naziv}</Text>
-          </View>
-        ))}
-      </View>
+      {odabraniProfil && <KarticeNapretka key={odabraniProfil.idIgraca} id={odabraniProfil.idIgraca} />}
 
       <Text style={styles.sectionTitle}>Napredak po kategorijama</Text>
       {kategorije.map((item) => {
