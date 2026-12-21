@@ -7,6 +7,7 @@ import {
 
 import { adresaFajla, ApiGreska, izaberiApi, noviUUID, type PotvrdjenoSlovo, type SlaganjeSlova } from '@/api/igre-api';
 import { NavigacijaIgre } from '@/components/igre/navigacija-igre';
+import { nazivBodova } from '@/lib/bodovi-tekst';
 
 /** Pločice koje su već iskorištene za potvrđena slova (isti znak = prva slobodna pločica s tim znakom). */
 function iskoristenePlocice(ponudjena: string[], potvrdjena: PotvrdjenoSlovo[]): Set<number> {
@@ -184,7 +185,7 @@ export default function SlaganjeSlovaScreen() {
         <View style={styles.zastor} accessibilityViewIsModal>
           <View style={styles.cestitka}>
             <Text style={styles.cestitkaNaslov}>Bravo!</Text>
-            <Text style={styles.tekst}>Složio si riječ i osvojio {bodovi} bodova.</Text>
+            <Text style={styles.tekst}>Riječ je složena! Osvojeno: {bodovi} {nazivBodova(bodovi)}.</Text>
             <TouchableOpacity accessibilityRole="button" style={styles.dugme}
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
               <Text style={styles.dugmeTekst}>Nastavi</Text>

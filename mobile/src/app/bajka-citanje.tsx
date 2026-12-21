@@ -8,6 +8,7 @@ import {
 
 import { adresaFajla, type Bajka, izaberiApi, noviUUID } from '@/api/igre-api';
 import { NavigacijaIgre } from '@/components/igre/navigacija-igre';
+import { nazivBodova } from '@/lib/bodovi-tekst';
 import { podijeliNaStranice, znakovaPoStranici } from '@/igre/stranice-bajke';
 
 const VELICINA_FONTA = 26;
@@ -240,7 +241,7 @@ export default function BajkaCitanjeScreen() {
         <View style={styles.zastor} accessibilityViewIsModal>
           <View style={styles.cestitka}>
             <Text style={styles.cestitkaNaslov}>Bravo!</Text>
-            <Text style={styles.tekst}>Pročitao si bajku i osvojio {bodovi} bodova.</Text>
+            <Text style={styles.tekst}>Bajka je pročitana! Osvojeno: {bodovi} {nazivBodova(bodovi ?? 0)}.</Text>
             <TouchableOpacity accessibilityRole="button" style={styles.dugme}
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
               <Text style={styles.dugmeTekst}>Nastavi</Text>

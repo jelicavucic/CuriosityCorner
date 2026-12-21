@@ -186,9 +186,7 @@ export default function LoginScreen() {
       try {
         if (!apiUrl) throw new Error('Podesi EXPO_PUBLIC_API_URL u mobile/.env.local.');
 
-        const odgovor = await fetch(`${apiUrl}/api/avatari?aktivan=true`, {
-          signal: controller.signal,
-        });
+        const odgovor = await mobilniApi('/api/avatari?aktivan=true', { signal: controller.signal });
         if (!odgovor.ok) throw new Error(`Učitavanje avatara nije uspjelo (HTTP ${odgovor.status}).`);
 
         const lista: Avatar[] = await odgovor.json();

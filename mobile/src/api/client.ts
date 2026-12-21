@@ -1,3 +1,5 @@
+import { mobilniApi } from '../mobilni-api';
+
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 export class ApiError extends Error {
@@ -31,7 +33,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`, {
+    response = await mobilniApi(path.startsWith('/') ? path : `/${path}`, {
       ...options,
       headers,
       body,

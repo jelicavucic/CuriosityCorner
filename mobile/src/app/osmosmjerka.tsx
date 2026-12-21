@@ -1,13 +1,20 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dohvatiLokalniProfil, procitajOsmosmjerku, sacuvajOsmosmjerku, type LokalniProfil, type PokusajOsmosmjerke } from '../lib/lokalni-rezultati';
 import { napraviProbnuMrezu } from '../lib/probna-mreza';
 import { prikaziVrijeme, useVrijemeIgre } from '../lib/vrijeme-igre';
+import { mobilniApi, provjeriOdgovor } from '../mobilni-api';
+import { noviUUID } from '../api/igre-api';
+import { PozadinaIgre } from '../components/pozadina-igre';
+import { stilPoruke } from '../components/igre/stil-poruke';
+import { Konfete } from '../components/igre/konfete';
 
 type PodaciOsmosmjerke = { idAktivnosti: number; mreza: string[][]; rijeci: string[] };
 type Polje = { red: number; kolona: number };
 type PronadjenaRijec = { id: number; rijec: string; polja: Polje[] };
+type ServerskaMreza = { mreza: string[][]; rijeci: { id: number; tekst: string }[]; pronadjeneId: number[]; osvojeniBodovi: number };
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 // U browseru pokret koji počne na mreži služi igri, a ne pomjeranju stranice.
 const dodirMreze = Platform.OS === 'web' ? ({ touchAction: 'none' } as unknown as ViewStyle) : undefined;
@@ -15,7 +22,12 @@ const noviPokusajId = () => `${Date.now()}-${Math.random().toString(36).slice(2)
 
 export default function OsmosmjerkaScreen() {
   const router = useRouter();
-  const { id, uputstvo, bodovi } = useLocalSearchParams<{ id: string; uputstvo?: string; bodovi?: string }>();
+  const { height, width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const sirinaMreze = Math.min(width - 40, 440, Math.max(180, Math.floor((height - insets.top - insets.bottom) * 0.44)));
+  const { id, uputstvo, bodovi, idPokusajaAktivnosti } = useLocalSearchParams<{ id: string; uputstvo?: string; bodovi?: string; idPokusajaAktivnosti?: string }>();
+  const serverski = idPokusajaAktivnosti !== undefined;
+  const ispravanPokusaj = !!idPokusajaAktivnosti && /^\d+$/.test(idPokusajaAktivnosti) && Number(idPokusajaAktivnosti) > 0;
   const maksimalniBodovi = bodovi != null && /^\d+$/.test(bodovi) ? Number(bodovi) : null;
   const [podaci, setPodaci] = useState<PodaciOsmosmjerke | null>(null);
   const [ucitavanje, setUcitavanje] = useState(true);
@@ -31,11 +43,20 @@ export default function OsmosmjerkaScreen() {
   const [prikaziPrethodne, setPrikaziPrethodne] = useState(false);
   const [idPokusaja, setIdPokusaja] = useState(noviPokusajId);
   const [statusUpisa, setStatusUpisa] = useState('');
+  const [serverskiBodovi, setServerskiBodovi] = useState(0);
+  const [potvrdaZavrsetka, setPotvrdaZavrsetka] = useState(false);
+  const idZavrsetka = useRef(noviUUID());
+  const zahtjevRef = useRef<{ putanja: string; id: string } | null>(null);
   const [uspjeh, setUspjeh] = useState('');
   const animacijaUspjeha = useRef(new Animated.Value(0)).current;
   const uspjehTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zavrseno = !!podaci && podaci.rijeci.length > 0 && pronadjene.length === podaci.rijeci.length;
   const vrijeme = useVrijemeIgre(zavrseno);
+  useEffect(() => {
+    if (!serverski || !zavrseno) return;
+    const timer = setTimeout(() => { if (router.canGoBack()) router.back(); }, 2200);
+    return () => clearTimeout(timer);
+  }, [serverski, zavrseno, router]);
   useEffect(() => () => { if (uspjehTimer.current) clearTimeout(uspjehTimer.current); }, []);
   const provjeravaRef = useRef(false);
   const pocetakRef = useRef<Polje | null>(null);
@@ -43,7 +64,27 @@ export default function OsmosmjerkaScreen() {
   const mrezaRef = useRef<ComponentRef<typeof View>>(null);
   const okvir = useRef({ x: 0, y: 0, sirina: 0 });
 
+  const zavrsiSPostojecimBodovima = async () => {
+    if (!ispravanPokusaj || !idPokusajaAktivnosti || provjeravaRef.current || zavrseno) return;
+    provjeravaRef.current = true;
+    setProvjerava(true);
+    setPoruka('');
+    try {
+      const odgovor = await mobilniApi(`/api/pokusaji-aktivnosti/${idPokusajaAktivnosti}/osmosmjerka/zavrsetak`, {
+        method: 'POST', body: JSON.stringify({ idZahtjeva: idZavrsetka.current }),
+      });
+      await provjeriOdgovor(odgovor, 'Nije moguće završiti osmosmjerku.');
+      if (router.canGoBack()) router.back();
+    } catch (e) {
+      setPoruka(e instanceof Error ? e.message : 'Nije moguće završiti osmosmjerku.');
+    } finally {
+      provjeravaRef.current = false;
+      setProvjerava(false);
+    }
+  };
+
   useEffect(() => {
+    if (serverski) { setProfilUcitavanje(false); return; }
     let aktivan = true;
     setProfilUcitavanje(true);
     dohvatiLokalniProfil().then(async p => {
@@ -58,7 +99,7 @@ export default function OsmosmjerkaScreen() {
     }).catch(() => { if (aktivan) setStatusUpisa('Lokalni rezultat se nije mogao učitati.'); })
       .finally(() => { if (aktivan) setProfilUcitavanje(false); });
     return () => { aktivan = false; };
-  }, [id]);
+  }, [id, serverski]);
 
   const napraviRezultat = useCallback((): PokusajOsmosmjerke | null => {
     if (!podaci || podaci.rijeci.length === 0) return null;
@@ -72,6 +113,7 @@ export default function OsmosmjerkaScreen() {
   }, [idPokusaja, podaci, pronadjene.length, maksimalniBodovi]);
 
   useEffect(() => {
+    if (serverski) return;
     if (profilUcitavanje) return;
     const rezultat = napraviRezultat();
     if (!rezultat) return;
@@ -89,7 +131,7 @@ export default function OsmosmjerkaScreen() {
       .then(() => { if (aktivan) setStatusUpisa('Rezultat je sačuvan samo na ovom uređaju.'); })
       .catch(() => { if (aktivan) setStatusUpisa('Rezultat nije sačuvan. Provjeri prostor i postavke uređaja.'); });
     return () => { aktivan = false; };
-  }, [napraviRezultat, profilUcitavanje, profil, id]);
+  }, [napraviRezultat, profilUcitavanje, profil, id, serverski]);
 
   const kreniIspocetka = async () => {
     const rezultat = napraviRezultat();
@@ -157,6 +199,44 @@ export default function OsmosmjerkaScreen() {
       setKraj(null);
       return;
     }
+    if (serverski) {
+      if (!ispravanPokusaj || !idPokusajaAktivnosti || zavrseno) return;
+      const kljuc = `${p.red}:${p.kolona}:${k.red}:${k.kolona}`;
+      if (zahtjevRef.current?.putanja !== kljuc) zahtjevRef.current = { putanja: kljuc, id: noviUUID() };
+      provjeravaRef.current = true;
+      setProvjerava(true);
+      try {
+        const odgovor = await mobilniApi(`/api/pokusaji-aktivnosti/${idPokusajaAktivnosti}/osmosmjerka/potezi`, {
+          method: 'POST', body: JSON.stringify({ idZahtjeva: zahtjevRef.current.id,
+            pocetniRed: p.red, pocetnaKolona: p.kolona, krajnjiRed: k.red, krajnjaKolona: k.kolona }),
+        });
+        await provjeriOdgovor(odgovor, 'Potez nije moguće provjeriti.');
+        const rezultat: { tacno: boolean; dodijeljeniBodovi: number; osvojeniBodovi: number } = await odgovor.json();
+        const stanje = await mobilniApi(`/api/pokusaji-aktivnosti/${idPokusajaAktivnosti}/osmosmjerka`, { method: 'GET' });
+        await provjeriOdgovor(stanje, 'Rezultat nije moguće učitati.');
+        const mreza: ServerskaMreza = await stanje.json();
+        const noveRijeci = mreza.rijeci.filter(r => mreza.pronadjeneId.includes(r.id) && !pronadjene.some(s => s.id === r.id));
+        setServerskiBodovi(mreza.osvojeniBodovi);
+        setPronadjene(stare => mreza.rijeci.filter(r => mreza.pronadjeneId.includes(r.id)).map(r => ({
+          id: r.id, rijec: r.tekst, polja: stare.find(s => s.id === r.id)?.polja ?? (noveRijeci.length === 1 && noveRijeci[0].id === r.id ? putanja : []),
+        })));
+        setPoruka(rezultat.tacno ? (noveRijeci.length > 0 ? 'Bravo! Riječ je pronađena.' : 'Ta riječ je već pronađena.') : 'To nije tražena riječ. Pokušaj ponovo.');
+        if (noveRijeci.length === 1) {
+          setUspjeh(noveRijeci[0].tekst);
+          animacijaUspjeha.setValue(0);
+          Animated.spring(animacijaUspjeha, { toValue: 1, useNativeDriver: true }).start();
+          if (uspjehTimer.current) clearTimeout(uspjehTimer.current);
+          uspjehTimer.current = setTimeout(() => setUspjeh(''), 1500);
+        }
+        zahtjevRef.current = null;
+      } catch {
+        setPoruka('Potez nije potvrđen. Provjeri vezu i pokušaj ponovo.');
+      } finally {
+        provjeravaRef.current = false; setProvjerava(false);
+        setPocetak(null); setKraj(null); pocetakRef.current = null; krajRef.current = null;
+      }
+      return;
+    }
     const normalizuj = (s: string) => s.toLocaleUpperCase().normalize('NFC');
     const slova = putanja.map(polje => podaci.mreza[polje.red][polje.kolona]);
     const naprijed = normalizuj(slova.join(''));
@@ -165,13 +245,13 @@ export default function OsmosmjerkaScreen() {
     const nova = odgovarajuce.find(r => !pronadjene.some(postoji => postoji.id === r.index));
     if (nova) {
       setPronadjene(prethodne => [...prethodne, { id: nova.index, rijec: nova.rijec, polja: putanja }]);
-      setPoruka('Bravo! Pronašla si riječ.');
-      setUspjeh(`⭐ ${nova.rijec} ⭐`);
+      setPoruka('Bravo! Riječ je pronađena.');
+      setUspjeh(nova.rijec);
       animacijaUspjeha.setValue(0);
       Animated.spring(animacijaUspjeha, { toValue: 1, useNativeDriver: true }).start();
       if (uspjehTimer.current) clearTimeout(uspjehTimer.current);
       uspjehTimer.current = setTimeout(() => setUspjeh(''), 1500);
-    } else setPoruka(odgovarajuce.length ? 'Tu riječ si već pronašla.' : 'To nije tražena riječ. Pokušaj ponovo.');
+    } else setPoruka(odgovarajuce.length ? 'Ta riječ je već pronađena.' : 'To nije tražena riječ. Pokušaj ponovo.');
     setPocetak(null);
     setKraj(null);
     pocetakRef.current = null;
@@ -182,8 +262,20 @@ export default function OsmosmjerkaScreen() {
     setUcitavanje(true);
     setGreska(null);
     try {
+      if (serverski) {
+        if (!ispravanPokusaj || !idPokusajaAktivnosti) throw new Error('Neispravan pokušaj.');
+        const odgovor = await mobilniApi(`/api/pokusaji-aktivnosti/${idPokusajaAktivnosti}/osmosmjerka`, { method: 'GET', signal });
+        await provjeriOdgovor(odgovor, 'Mreža pokušaja nije dostupna.');
+        const stanje: ServerskaMreza = await odgovor.json();
+        if (!signal?.aborted) {
+          setPodaci({ idAktivnosti: Number(id), mreza: stanje.mreza, rijeci: stanje.rijeci.map(r => r.tekst) });
+          setPronadjene(stanje.rijeci.filter(r => stanje.pronadjeneId.includes(r.id)).map(r => ({ id: r.id, rijec: r.tekst, polja: [] })));
+          setServerskiBodovi(stanje.osvojeniBodovi);
+        }
+        return;
+      }
       if (!apiUrl || !/^\d+$/.test(id ?? '')) throw new Error('Nedostaje adresa ili ID aktivnosti.');
-      const odgovor = await fetch(`${apiUrl}/api/aktivnosti/${id}/osmosmjerka`, { signal });
+      const odgovor = await mobilniApi(`/api/aktivnosti/${id}/osmosmjerka`, { signal });
       if (!odgovor.ok) throw new Error('Osmosmjerka nije dostupna.');
       const rezultat: PodaciOsmosmjerke = await odgovor.json();
       if (!Array.isArray(rezultat.mreza) || rezultat.mreza.length === 0 ||
@@ -199,7 +291,7 @@ export default function OsmosmjerkaScreen() {
     } finally {
       if (!signal?.aborted) setUcitavanje(false);
     }
-  }, [id]);
+  }, [id, serverski, idPokusajaAktivnosti, ispravanPokusaj]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -208,12 +300,18 @@ export default function OsmosmjerkaScreen() {
   }, [ucitaj]);
 
   return (
-    <View style={styles.page}>
+    <PozadinaIgre><View style={styles.page}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={() => router.canGoBack() ? router.back() : router.replace('/categories')} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
         <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>Osmosmjerka</Text>
         <View style={styles.clock} accessibilityLabel={`Vrijeme igre ${prikaziVrijeme(vrijeme.sekunde)}`}><Text style={styles.clockText}>⏱ {prikaziVrijeme(vrijeme.sekunde)}</Text></View>
       </View>
+      {!ucitavanje && !greska && podaci ? <View style={styles.stats}>
+        <Text style={styles.points}>Riječi: {pronadjene.length} / {podaci.rijeci.length}</Text>
+        {serverski ? <Text style={styles.points}>Bodovi: {serverskiBodovi}{maksimalniBodovi != null ? ` / ${maksimalniBodovi}` : ''}</Text> : podaci.rijeci.length > 0 && maksimalniBodovi != null ? (
+          <Text style={styles.points}>Probni bodovi: {Math.floor(maksimalniBodovi * pronadjene.length / podaci.rijeci.length)} / {maksimalniBodovi}</Text>
+        ) : null}
+      </View> : null}
       {ucitavanje ? <View style={styles.center}><ActivityIndicator size="large" color="#238a7b" /><Text style={styles.message}>Učitavamo mrežu...</Text></View> :
         greska ? <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Pokušaj ponovo</Text></Pressable></View> :
         <ScrollView contentContainerStyle={styles.content} onScroll={izmjeriMrezu} scrollEventThrottle={16} scrollEnabled={!pocetak}>
@@ -227,7 +325,7 @@ export default function OsmosmjerkaScreen() {
               <Text key={pokusaj.id} style={styles.note}>{index + 1}. {pokusaj.brojRijeci} / {pokusaj.ukupnoRijeci} riječi ({Math.floor(100 * pokusaj.brojRijeci / pokusaj.ukupnoRijeci)}%)</Text>
             )) : null}
           </View> : null}
-          <Text style={styles.note}>Prevuci preko slova da odabereš riječ.</Text>
+          <Text style={styles.instruction}>Prevuci preko slova da odabereš riječ.</Text>
           <View
             ref={mrezaRef}
             onLayout={izmjeriMrezu}
@@ -249,7 +347,7 @@ export default function OsmosmjerkaScreen() {
             }}
             onResponderRelease={() => void provjeriOdabir()}
             onResponderTerminate={() => { pocetakRef.current = null; krajRef.current = null; setPocetak(null); setKraj(null); }}
-            style={[styles.grid, dodirMreze]}
+            style={[styles.grid, { width: sirinaMreze }, dodirMreze]}
           >
             {podaci?.mreza.map((red, redIndex) => (
               <View key={redIndex} style={styles.row}>
@@ -261,44 +359,67 @@ export default function OsmosmjerkaScreen() {
           </View>
           {provjerava ? <Text style={styles.note}>Provjeravamo...</Text> : poruka ? <Text style={styles.note}>{poruka}</Text> : null}
           <Text style={styles.wordsTitle}>Pronađi riječi</Text>
+          <View style={styles.wordsList}>
           {podaci?.rijeci.map((rijec, index) => {
             const redniPonavljanja = podaci.rijeci.slice(0, index + 1).filter((r) => r === rijec).length;
             const pronadjena = pronadjene.filter((r) => r.rijec === rijec).length >= redniPonavljanja;
-            return <Text key={index} style={styles.message}>{pronadjena ? '✓ ' : '○ '}{rijec}</Text>;
+            return <View key={index} accessibilityLabel={`${rijec}, ${pronadjena ? 'pronađena' : 'nije pronađena'}`} style={[styles.wordChip, pronadjena && styles.wordFound]}><Text style={[styles.wordText, pronadjena && styles.wordTextFound]}>{pronadjena ? '✓ ' : '○ '}{rijec}</Text></View>;
           })}
-          {podaci && podaci.rijeci.length > 0 && maksimalniBodovi != null ? (
-            <Text style={styles.note}>Probni bodovi: {Math.floor(maksimalniBodovi * pronadjene.length / podaci.rijeci.length)} / {maksimalniBodovi}</Text>
-          ) : null}
+          </View>
           {statusUpisa ? <Text style={styles.note}>{statusUpisa}</Text> : null}
-          {podaci && podaci.rijeci.length > 0 && pronadjene.length === podaci.rijeci.length ? <Text style={styles.wordsTitle}>Bravo! Pronašla si sve riječi!</Text> : null}
-          <Pressable accessibilityRole="button" disabled={!profil || provjerava || statusUpisa.startsWith('Čuvamo')} onPress={() => void kreniIspocetka()} style={styles.retry}><Text style={styles.message}>Kreni ispočetka</Text></Pressable>
+          {podaci && podaci.rijeci.length > 0 && pronadjene.length === podaci.rijeci.length ? <Text style={styles.wordsTitle}>Bravo! Pronađene su sve riječi!</Text> : null}
+          {!serverski ? <Pressable accessibilityRole="button" disabled={!profil || provjerava || statusUpisa.startsWith('Čuvamo')} onPress={() => void kreniIspocetka()} style={styles.retry}><Text style={styles.message}>Kreni ispočetka</Text></Pressable> : null}
         </ScrollView>}
-      {uspjeh ? <View pointerEvents="none" style={styles.celebrationOverlay}><Animated.View style={[styles.celebration, { transform: [{ scale: animacijaUspjeha }] }]}><Text style={styles.celebrationText}>{uspjeh}</Text></Animated.View></View> : null}
-    </View>
+      {serverski && !ucitavanje && !greska && !zavrseno ? <View style={[styles.finishArea, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+        {!potvrdaZavrsetka ? <Pressable accessibilityRole="button" disabled={provjerava} onPress={() => { setPoruka(''); setPotvrdaZavrsetka(true); }} style={[styles.finishButton, provjerava && styles.disabled]}><Text style={styles.finishText}>Završi osmosmjerku</Text></Pressable> : <>
+          <Text style={styles.finishHint}>Sačuvat će se pronađene riječi i dosadašnji bodovi. Nastaviti?</Text>
+          <View style={styles.finishActions}>
+            <Pressable accessibilityRole="button" disabled={provjerava} onPress={() => void zavrsiSPostojecimBodovima()} style={[styles.finishButton, provjerava && styles.disabled]}><Text style={styles.finishText}>Da, završi</Text></Pressable>
+            <Pressable accessibilityRole="button" disabled={provjerava} onPress={() => setPotvrdaZavrsetka(false)} style={styles.finishSecondary}><Text style={styles.finishText}>Nastavi tražiti</Text></Pressable>
+          </View>
+          {poruka ? <Text style={styles.finishError} accessibilityRole="alert">{poruka}</Text> : null}
+        </>}
+      </View> : null}
+      {uspjeh ? <View pointerEvents="none" style={styles.celebrationOverlay}><Konfete key={uspjeh} /><Animated.View style={[stilPoruke.kartica, { transform: [{ scale: animacijaUspjeha }] }]}><Text style={stilPoruke.tekst}>{uspjeh}</Text></Animated.View></View> : null}
+    </View></PozadinaIgre>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#B5EADF', paddingTop: 56, paddingHorizontal: 20 },
+  page: { flex: 1, paddingTop: 56, paddingHorizontal: 20 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   back: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5B3', alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 36, lineHeight: 40, color: '#317e72' },
-  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#FFDAD0', borderRadius: 24, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#80575A' },
+  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 32, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#285F56' },
   clock: { minWidth: 76, paddingHorizontal: 7, paddingVertical: 8, borderRadius: 20, backgroundColor: '#FFF3AE', alignItems: 'center' },
   clockText: { fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#80575A' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
-  content: { alignItems: 'center', paddingVertical: 24, paddingBottom: 48 },
+  content: { alignItems: 'center', paddingTop: 10, paddingBottom: 16 },
   message: { fontFamily: 'Baloo2_400Regular', color: '#285F56', textAlign: 'center', fontSize: 18 },
-  note: { fontFamily: 'Baloo2_400Regular', color: '#476D65', textAlign: 'center', fontSize: 14, marginVertical: 16 },
+  note: { fontFamily: 'Baloo2_400Regular', color: '#476D65', textAlign: 'center', fontSize: 14, marginVertical: 6 },
+  instruction: { fontFamily: 'Baloo2_400Regular', color: '#476D65', textAlign: 'center', fontSize: 14, marginTop: 2, marginBottom: 8 },
   grid: { width: '100%', maxWidth: 440, backgroundColor: '#F5FCF7', padding: 6, borderRadius: 16 },
   row: { flexDirection: 'row' },
   cell: { flex: 1, aspectRatio: 1, margin: 2, backgroundColor: '#F2F58C', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   selected: { backgroundColor: '#F6AFA6' },
   found: { backgroundColor: '#9EDCC0' },
   letter: { fontFamily: 'Baloo2_700Bold', fontSize: 24, color: '#25665B' },
-  wordsTitle: { fontFamily: 'Baloo2_700Bold', color: '#25665B', fontSize: 20, marginTop: 22 },
+  wordsTitle: { fontFamily: 'Baloo2_700Bold', color: '#25665B', fontSize: 20, marginTop: 14, marginBottom: 6 },
+  wordsList: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, width: '100%', maxWidth: 440 },
+  wordChip: { backgroundColor: '#FFF3AE', borderColor: '#EBAE75', borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4 },
+  wordFound: { backgroundColor: '#D8F5E8', borderColor: '#67A88E' },
+  wordText: { fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#285F56', textAlign: 'center' },
+  wordTextFound: { color: '#25665B' },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 10 },
+  points: { overflow: 'hidden', fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#285F56', textAlign: 'center', paddingHorizontal: 12, paddingVertical: 5, backgroundColor: '#F5FCF7', borderRadius: 18 },
+  finishArea: { width: '100%', maxWidth: 440, alignSelf: 'center', alignItems: 'center', paddingTop: 6, gap: 6 },
+  finishButton: { backgroundColor: '#F2F58C', borderColor: '#EBAE75', borderWidth: 2, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 8 },
+  finishSecondary: { backgroundColor: '#F5FCF7', borderColor: '#8FC3AC', borderWidth: 2, borderRadius: 24, paddingHorizontal: 14, paddingVertical: 8 },
+  finishActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  finishText: { fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#285F56', textAlign: 'center' },
+  finishHint: { fontFamily: 'Baloo2_400Regular', fontSize: 14, color: '#285F56', textAlign: 'center' },
+  finishError: { fontFamily: 'Baloo2_700Bold', fontSize: 13, color: '#A94040', textAlign: 'center' },
+  disabled: { opacity: 0.5 },
   retry: { backgroundColor: '#FFF3AE', borderRadius: 20, paddingHorizontal: 20, paddingVertical: 10, marginTop: 18 },
   celebrationOverlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, zIndex: 30, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  celebration: { maxWidth: '100%', backgroundColor: '#FFF3AE', borderRadius: 22, paddingHorizontal: 24, paddingVertical: 12, borderWidth: 3, borderColor: '#F7C7B8' },
-  celebrationText: { color: '#25665B', fontFamily: 'Baloo2_700Bold', fontSize: 22, textAlign: 'center' },
 });

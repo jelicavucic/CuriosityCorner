@@ -23,15 +23,17 @@ public class PokusajAktivnostiService {
     private final PotezAktivnostiRepository potezi;
     private final AktivnostRepository aktivnosti;
     private final PristupIgraca pristup;
+    private final OdabraneAktivnostiRepository odabrane;
 
     public PokusajAktivnostiService(PokusajIgreRepository igre, PokusajAktivnostiRepository pokusaji,
                                     PotezAktivnostiRepository potezi, AktivnostRepository aktivnosti,
-                                    PristupIgraca pristup) {
+                                    PristupIgraca pristup, OdabraneAktivnostiRepository odabrane) {
         this.igre = igre;
         this.pokusaji = pokusaji;
         this.potezi = potezi;
         this.aktivnosti = aktivnosti;
         this.pristup = pristup;
+        this.odabrane = odabrane;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -42,6 +44,10 @@ public class PokusajAktivnostiService {
         var aktivnost = aktivnosti.pronadjiZaIzmjenu(idAktivnosti)
                 .orElseThrow(() -> new ApiException(NOT_FOUND, "Aktivnost nije pronađena."));
         provjeriNivo(igra, aktivnost);
+        var izbor = odabrane.dohvati(idIgre);
+        if (!izbor.isEmpty() && izbor.stream().noneMatch(a -> a.idAktivnosti() == idAktivnosti)) {
+            throw new ApiException(BAD_REQUEST, "Aktivnost nije odabrana za ovaj pokušaj.");
+        }
 
         var prethodni = pokusaji.findFirstByIdPokusajaIgreAndIdAktivnostiOrderByRedniBrojPokusajaDesc(
                 idIgre, idAktivnosti).orElse(null);
@@ -86,10 +92,16 @@ public class PokusajAktivnostiService {
         var aktivnost = aktivnosti.pronadjiZaIzmjenu(pokusaj.getIdAktivnosti())
                 .orElseThrow(PokusajIgreService::nijePronadjen);
         provjeriNivo(igra, aktivnost);
-        var rezultat = provjera.apply(new KontekstPoteza(id, aktivnost.getId(),
-                aktivnost.getBrojBodova(), historija(id)));
+        var izbor = odabrane.dohvati(igra.getId());
+        if (!izbor.isEmpty() && ("rezultat-osmosmjerke".equals(vrsta) || "rezultat-memorije".equals(vrsta))) {
+            throw new ApiException(CONFLICT, "Za ovaj pokušaj šaljite pojedinačne poteze aktivnosti.");
+        }
+        int maksimum = izbor.stream().filter(a -> a.idAktivnosti() == aktivnost.getId())
+                .mapToInt(OdabraneAktivnostiRepository.Odabrana::maksimalniBodovi)
+                .findFirst().orElse(aktivnost.getBrojBodova());
+        var rezultat = provjera.apply(new KontekstPoteza(id, aktivnost.getId(), maksimum, historija(id)));
 
-        if (rezultat.bodovi() < 0 || rezultat.bodovi() > aktivnost.getBrojBodova() - pokusaj.getOsvojeniBodovi()) {
+        if (rezultat.bodovi() < 0 || rezultat.bodovi() > maksimum - pokusaj.getOsvojeniBodovi()) {
             throw new ApiException(CONFLICT, "Bodovi prelaze dozvoljeni raspon aktivnosti.");
         }
         long bodoviAktivnosti = pokusaj.getOsvojeniBodovi() + rezultat.bodovi();

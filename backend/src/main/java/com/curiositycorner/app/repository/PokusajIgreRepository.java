@@ -13,6 +13,12 @@ public interface PokusajIgreRepository extends JpaRepository<PokusajIgre, Long> 
     List<PokusajIgre> findByIdIgracaOrderByVrijemePocetkaDescIdDesc(long idIgraca);
 
     List<PokusajIgre> findByIdIgracaAndStatusOrderByIdNivoa(long idIgraca, PokusajIgre.Status status);
+    List<PokusajIgre> findByIdIgracaAndStatusInOrderByIdNivoa(long idIgraca, List<PokusajIgre.Status> statusi);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from PokusajIgre p where p.idIgraca = :igrac and p.idNivoa = :nivo and p.status = :status")
+    List<PokusajIgre> otvoreniZaNivo(@Param("igrac") long igrac, @Param("nivo") long nivo,
+                                    @Param("status") PokusajIgre.Status status);
 
     @Query(value = "SELECT COUNT(*) FROM igrac WHERE IdIgraca = :igrac AND korisnik_idKorisnika = :korisnik",
             nativeQuery = true)

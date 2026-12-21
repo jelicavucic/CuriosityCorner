@@ -1,10 +1,15 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError, apiGet, apiPost } from '@/api/client';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-state';
 import { izracunajBodove, procitajMaksimum, useSacuvajProbniRezultat } from '@/lib/probni-bodovi';
+import { noviUUID } from '@/api/igre-api';
+import { posaljiPotez, stanjePoteza } from '@/api/potezi-nivoa';
+import { PozadinaIgre } from '@/components/pozadina-igre';
+import { NazadNaNivo } from '@/components/nazad-na-nivo';
 
 type SpajanjeRaspored = {
   lijevo: number[];
@@ -33,7 +38,13 @@ function punaPutanjaSlike(path: string | null) {
 }
 
 export default function SpajanjeScreen() {
-  const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[] }>();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[]; idPokusajaAktivnosti?: string }>();
+  const idPokusaja = params.idPokusajaAktivnosti;
+  const serverski = idPokusaja !== undefined;
+  const zahtjev = useRef<{ kljuc: string; id: string } | null>(null);
+  const [serverskiBodovi, setServerskiBodovi] = useState(0);
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const activityId = Number(rawId);
   const validId = Number.isInteger(activityId) && activityId > 0;
@@ -73,9 +84,18 @@ export default function SpajanjeScreen() {
       );
       setRaspored(podaci);
       setSadrzaji(Object.fromEntries(zapisi.map((zapis) => [zapis.id, zapis])));
-      setSpojeni([]);
       setPogresanPar(null);
-      setGreske(0);
+      if (serverski) {
+        if (!idPokusaja || !/^\d+$/.test(idPokusaja)) throw new Error('Pokušaj nije ispravan.');
+        const stanje = await stanjePoteza(idPokusaja);
+        const potezi = stanje.potezi.filter(p => p.vrsta === 'spajanje-par');
+        setSpojeni(potezi.filter(p => p.tacno).map(p => {
+          const [lijeviId, desniId] = p.sadrzaj.split(':').map(Number);
+          return { lijeviId, desniId, boja: BOJE_PAROVA[Math.max(0, podaci.lijevo.indexOf(lijeviId)) % BOJE_PAROVA.length] };
+        }));
+        setServerskiBodovi(stanje.osvojeniBodovi);
+        setGreske(potezi.filter(p => !p.tacno).length);
+      } else { setSpojeni([]); setGreske(0); }
       setIzabraniLijevi(null);
       setIzabraniDesni(null);
       setPovratnaInfo(null);
@@ -85,7 +105,7 @@ export default function SpajanjeScreen() {
     } finally {
       setLoading(false);
     }
-  }, [activityId, validId]);
+  }, [activityId, validId, serverski, idPokusaja]);
 
   useEffect(() => {
     void ucitaj();
@@ -96,8 +116,13 @@ export default function SpajanjeScreen() {
     [raspored, spojeni.length],
   );
   const maksimum = procitajMaksimum(params.bodovi);
-  const bodovi = maksimum === null ? null : izracunajBodove(maksimum, spojeni.length, raspored?.lijevo.length ?? 0, greske);
-  const porukaBodova = useSacuvajProbniRezultat('spajanje', activityId, bodovi, sviParoviZavrseni);
+  const bodovi = serverski ? serverskiBodovi : maksimum === null ? null : izracunajBodove(maksimum, spojeni.length, raspored?.lijevo.length ?? 0, greske);
+  const porukaBodova = useSacuvajProbniRezultat('spajanje', activityId, bodovi, !serverski && sviParoviZavrseni);
+  useEffect(() => {
+    if (!serverski || !sviParoviZavrseni) return;
+    const timer = setTimeout(() => { if (router.canGoBack()) router.back(); }, 2200);
+    return () => clearTimeout(timer);
+  }, [serverski, sviParoviZavrseni, router]);
 
   const provjeriPar = useCallback(async (par: OdabraniPar) => {
     pendingPair.current = par;
@@ -105,7 +130,14 @@ export default function SpajanjeScreen() {
     setGreskaPoteza(null);
     setPovratnaInfo(null);
     try {
-      const rezultat = await apiPost<ProvjeraResponse>(
+      let rezultat: ProvjeraResponse;
+      if (serverski) {
+        if (!idPokusaja) throw new Error('Pokušaj nije ispravan.');
+        const kljuc = `${par.lijeviId}:${par.desniId}`;
+        if (zahtjev.current?.kljuc !== kljuc) zahtjev.current = { kljuc, id: noviUUID() };
+        const odgovor = await posaljiPotez(idPokusaja, 'spajanje', { idZahtjeva: zahtjev.current.id, idLijevogSadrzaja: par.lijeviId, idDesnogSadrzaja: par.desniId });
+        rezultat = { tacan: odgovor.tacno }; setServerskiBodovi(odgovor.osvojeniBodovi); zahtjev.current = null;
+      } else rezultat = await apiPost<ProvjeraResponse>(
         `/api/aktivnosti/${activityId}/spajanje/provjera`,
         {
           idLijevogSadrzaja: par.lijeviId,
@@ -120,10 +152,8 @@ export default function SpajanjeScreen() {
         }]);
         setIzabraniLijevi(null);
         setIzabraniDesni(null);
-        setPovratnaInfo('Tačno! Pronašli ste par.');
+        setPovratnaInfo('Tačno! Pronađen je par.');
 
-        // TODO (Osoba 5): zamijeniti/dopuniti javnu provjeru trajnim potezom
-        // na /api/pokusaji-aktivnosti/{idPokusajaAktivnosti}/spajanja kad ugovor bude dostupan.
       } else {
         setGreske(broj => broj + 1);
         setPogresanPar(par);
@@ -140,7 +170,7 @@ export default function SpajanjeScreen() {
     } finally {
       setProvjeraUToku(false);
     }
-  }, [activityId, raspored]);
+  }, [activityId, raspored, serverski, idPokusaja]);
 
   useEffect(() => {
     if (izabraniLijevi !== null && izabraniDesni !== null && !provjeraUToku && pendingPair.current === null) {
@@ -154,6 +184,7 @@ export default function SpajanjeScreen() {
   };
 
   const ukloniVezu = (veza: Veza) => {
+    if (serverski) return;
     if (sviParoviZavrseni) return;
     setSpojeni((trenutni) => trenutni.filter((stavka) => stavka.lijeviId !== veza.lijeviId));
     setPovratnaInfo('Veza je uklonjena. Možete ponovo pokušati ovaj par.');
@@ -223,7 +254,8 @@ export default function SpajanjeScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <PozadinaIgre><ScrollView contentContainerStyle={[styles.container, { paddingTop: Math.max(insets.top + 12, 48), paddingBottom: Math.max(insets.bottom + 24, 32) }]}>
+      {serverski ? <NazadNaNivo disabled={provjeraUToku} /> : null}
       <Text style={styles.title}>Spoji parove</Text>
       <Text style={styles.instruction}>Dodirni jednu karticu sa svake strane da pronađeš par.</Text>
 
@@ -236,7 +268,6 @@ export default function SpajanjeScreen() {
         </View>
       </View>
 
-      {provjeraUToku ? <LoadingState message="Provjeravam par…" /> : null}
       {greskaPoteza ? (
         <ErrorState
           title="Provjera nije uspjela"
@@ -245,11 +276,11 @@ export default function SpajanjeScreen() {
         />
       ) : null}
       {povratnaInfo ? <Text style={styles.feedback} accessibilityLiveRegion="polite">{povratnaInfo}</Text> : null}
-      {sviParoviZavrseni ? <Text style={styles.complete}>Bravo! Spojili ste sve parove.</Text> : null}
+      {sviParoviZavrseni ? <Text style={styles.complete}>Bravo! Svi parovi su spojeni.</Text> : null}
       <Text style={styles.progress}>Spojeno: {spojeni.length} / {raspored.lijevo.length}</Text>
-      {bodovi !== null ? <Text style={styles.progress}>Probni bodovi: {bodovi} / {maksimum}</Text> : <Text style={styles.progress}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
+      {bodovi !== null ? <Text style={styles.progress}>{serverski ? 'Bodovi' : 'Probni bodovi'}: {bodovi} / {maksimum}</Text> : <Text style={styles.progress}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
       {porukaBodova ? <Text style={styles.progress}>{porukaBodova}</Text> : null}
-    </ScrollView>
+    </ScrollView></PozadinaIgre>
   );
 }
 
@@ -259,13 +290,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     paddingTop: 48,
-    backgroundColor: '#9ADFCD',
   },
   title: {
-    color: '#F27C8D',
+    color: '#285F56',
     fontFamily: 'Baloo2_700Bold',
     fontSize: 30,
     textAlign: 'center',
+    backgroundColor: '#F2F58C',
+    borderColor: '#EBAE75',
+    borderWidth: 2,
+    borderRadius: 32,
+    paddingHorizontal: 28,
+    paddingVertical: 4,
   },
   instruction: {
     maxWidth: 440,
@@ -314,14 +350,20 @@ const styles = StyleSheet.create({
     height: 68,
   },
   tileText: {
-    color: '#F27C8D',
+    color: '#472C50',
     fontFamily: 'Baloo2_700Bold',
     fontSize: 17,
     textAlign: 'center',
   },
   feedback: {
     marginTop: 14,
-    color: '#755337',
+    color: '#285F56',
+    backgroundColor: '#FFF3AE',
+    borderColor: '#EBAE75',
+    borderWidth: 2,
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
     fontFamily: 'Baloo2_700Bold',
     fontSize: 17,
     textAlign: 'center',

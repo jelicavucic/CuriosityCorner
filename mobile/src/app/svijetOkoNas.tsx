@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, ImageBackground, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { mobilniApi } from '../mobilni-api';
 
 const CIRCLE_SIZE = 130
 type Kategorija = { id: number; naziv: string; idNadkategorije: number | null };
-const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
 export default function CategoriesScreen() {
     const router = useRouter();
@@ -16,8 +16,7 @@ export default function CategoriesScreen() {
       setUcitavanje(true);
       setPoruka('');
       try {
-        if (!apiUrl) throw new Error('Nedostaje adresa servera.');
-        const odgovor = await fetch(`${apiUrl}/api/kategorije`);
+        const odgovor = await mobilniApi('/api/kategorije');
         if (!odgovor.ok) throw new Error('Kategorije nisu dostupne.');
         const kategorije: Kategorija[] = await odgovor.json();
         if (!Array.isArray(kategorije)) throw new Error('Neispravni podaci.');

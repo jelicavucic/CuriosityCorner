@@ -39,8 +39,12 @@ public class IgraPitanjaService {
                             .filter(o -> o.getId().equals(zahtjev.idIzabranogOdgovora())).findFirst()
                             .orElseThrow(() -> new ApiException(BAD_REQUEST, "Odgovor ne pripada pitanju."));
                     boolean tacan = odgovor.isTacan();
+                    long greske = kontekst.prethodniPotezi().stream()
+                            .filter(p -> p.vrsta().equals("odgovori") && !p.tacno()).count();
+                    long odbitak = ((long) kontekst.maksimalniBodovi() + 4) / 5;
+                    long bodovi = Math.max(0, kontekst.maksimalniBodovi() - greske * odbitak);
                     return new PokusajAktivnostiService.ProvjerenRezultat(
-                            tacan, tacan ? kontekst.maksimalniBodovi() : 0, true);
+                            tacan, tacan ? bodovi : 0, tacan);
                 });
     }
 }

@@ -29,12 +29,14 @@ public class NapredakIgracaService {
     public NapredakResponse napredak(long idIgraca) {
         pristup.provjeri(idIgraca);
         var najbolji = new LinkedHashMap<Long, NapredakResponse.Nivo>();
-        for (var igra : igre.findByIdIgracaAndStatusOrderByIdNivoa(idIgraca, Status.ZAVRSEN)) {
+        var zavrseni = new java.util.HashSet<Long>();
+        for (var igra : igre.findByIdIgracaAndStatusInOrderByIdNivoa(idIgraca, List.of(Status.ZAVRSEN, Status.PREKINUT, Status.U_TOKU))) {
+            if (igra.getStatus() == Status.ZAVRSEN) zavrseni.add(igra.getIdNivoa());
             var nivo = new NapredakResponse.Nivo(igra.getIdIgrice(), igra.getIdNivoa(), igra.getOsvojeniBodovi());
             najbolji.merge(nivo.idNivoa(), nivo, (a, b) -> a.najboljiBodovi() >= b.najboljiBodovi() ? a : b);
         }
         var nivoi = List.copyOf(najbolji.values());
-        return new NapredakResponse(idIgraca, nivoi.size(),
+        return new NapredakResponse(idIgraca, zavrseni.size(),
                 nivoi.stream().mapToLong(NapredakResponse.Nivo::najboljiBodovi).sum(), nivoi);
     }
 }

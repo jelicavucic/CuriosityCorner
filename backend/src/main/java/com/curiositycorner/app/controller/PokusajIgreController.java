@@ -5,6 +5,8 @@ import com.curiositycorner.app.service.*;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpStatus;
+import com.curiositycorner.app.repository.OdabraneAktivnostiRepository;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/pokusaji-igre")
@@ -26,6 +28,11 @@ public class PokusajIgreController {
     @GetMapping("/{id}")
     public PokusajIgreResponse dohvati(@PathVariable long id) {
         return igre.dohvati(id);
+    }
+
+    @GetMapping("/{id}/odabrane-aktivnosti")
+    public List<OdabraneAktivnostiRepository.Odabrana> odabrane(@PathVariable long id) {
+        return igre.odabraneAktivnosti(id);
     }
 
     @PostMapping("/{id}/pokusaji-aktivnosti")
