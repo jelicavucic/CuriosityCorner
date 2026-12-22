@@ -1,6 +1,7 @@
 package com.curiositycorner.app.controller;
 
 import com.curiositycorner.app.config.MobilniKorisnik;
+import com.curiositycorner.app.dto.igrica.IgricaResponse;
 import com.curiositycorner.app.exception.ApiException;
 import com.curiositycorner.app.service.EmailRegistracijaService;
 import com.curiositycorner.app.service.MobilnaSesija;
@@ -101,6 +102,28 @@ public class RegistracijaController {
                 """, (rs, row) -> new ProfilResponse(rs.getString(1), rs.getString(2), rs.getString(3),
                 rs.getString(4), rs.getObject(5) == null ? null :
                 new ProfilAvatar(rs.getInt(5), rs.getString(6), rs.getString(7))), korisnik.idKorisnika());
+    }
+
+    @GetMapping("/igraci/{id}/igrice")
+    public List<IgricaResponse> igriceZaProfil(@AuthenticationPrincipal MobilniKorisnik korisnik,
+                                                @PathVariable long id) {
+        return baza.query("""
+                SELECT g.IdIgrice, g.IdKategorije, g.Naziv, g.Opis, g.Status,
+                       g.MinimalniUzrast, g.MaksimalniUzrast
+                FROM igrac p
+                JOIN igrica g ON g.Status = 'AKTIVNA'
+                WHERE p.IdIgraca = ?
+                  AND p.korisnik_idKorisnika = ?
+                  AND g.MinimalniUzrast <= CASE p.GrupaUzrasta
+                      WHEN '4_5' THEN 5 WHEN '6_7' THEN 7
+                      WHEN '8_9' THEN 9 ELSE 99 END
+                  AND g.MaksimalniUzrast >= CASE p.GrupaUzrasta
+                      WHEN '4_5' THEN 4 WHEN '6_7' THEN 6
+                      WHEN '8_9' THEN 8 ELSE 10 END
+                ORDER BY g.IdIgrice
+                """, (rs, row) -> new IgricaResponse(
+                rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
+                rs.getString(5), rs.getInt(6), rs.getInt(7)), id, korisnik.idKorisnika());
     }
 
     @PutMapping("/igraci/{id}/avatar")

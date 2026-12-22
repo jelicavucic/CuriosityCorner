@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // Privremeni profili i rezultati ostaju na ovom uređaju / u ovom browseru.
 const AKTIVNI_PROFIL = 'curiosity-corner:probni-aktivni-profil:v1';
 const BAZA = 'curiosity-corner:probni-rezultati:v1';
-export type LokalniProfil = { id: string; ime: string };
+export type LokalniProfil = { id: string; ime: string; grupaUzrasta?: '4_5' | '6_7' | '8_9' | '10_PLUS' };
 export type RezultatMemorije = { vrijemeMs: number; najboljiMs: number; bodovi: number | null; najboljiBodovi?: number | null };
 export type PokusajOsmosmjerke = { id: string; brojRijeci: number; ukupnoRijeci: number; bodovi: number | null; zavrsen: boolean };
 let redUpisa: Promise<unknown> = Promise.resolve();
@@ -18,8 +18,8 @@ function upisiRedom<T>(posao: () => Promise<T>): Promise<T> {
   return sljedeci;
 }
 
-export async function odaberiLokalniProfil(idIgraca: string, ime: string) {
-  const profil: LokalniProfil = { id: `igrac:${idIgraca}`, ime };
+export async function odaberiLokalniProfil(idIgraca: string, ime: string, grupaUzrasta?: LokalniProfil['grupaUzrasta']) {
+  const profil: LokalniProfil = { id: `igrac:${idIgraca}`, ime, grupaUzrasta };
   await AsyncStorage.setItem(AKTIVNI_PROFIL, JSON.stringify(profil));
 }
 

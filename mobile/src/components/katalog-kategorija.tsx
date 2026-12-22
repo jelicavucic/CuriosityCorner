@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { apiUrl } from '../mobilni-api';
+import { dohvatiLokalniProfil } from '../lib/lokalni-rezultati';
 
 type Kategorija = {
   id: number;
@@ -197,7 +198,10 @@ export function KatalogKategorija() {
 
     async function ucitajIgrice() {
       try {
-        const odgovor = await fetch(`${katalogApi}/igrice`, {
+        const profil = await dohvatiLokalniProfil();
+        const idIgraca = profil && /^igrac:(\d+)$/.exec(profil.id)?.[1];
+        if (!idIgraca) throw new Error('Nije izabran dječiji profil.');
+        const odgovor = await fetch(`${katalogApi}/igraci/${idIgraca}/igrice`, {
           cache: 'no-store',
           signal: controller.signal,
         });

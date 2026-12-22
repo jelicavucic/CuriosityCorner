@@ -89,9 +89,10 @@ type Profile = {
   color: string;
   avatar: Avatar | null;
   idIgraca: string;
+  grupaUzrasta: '4_5' | '6_7' | '8_9' | '10_PLUS';
 } | null;
 
-type ProfilIzBaze = { idIgraca: string; ime: string; avatar: Avatar | null };
+type ProfilIzBaze = { idIgraca: string; ime: string; grupaUzrasta: '4_5' | '6_7' | '8_9' | '10_PLUS'; avatar: Avatar | null };
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -122,7 +123,7 @@ export default function LoginScreen() {
     if (signal?.aborted) return;
     setProfiles(boje.map((color, indeks) => {
       const profil = prikazani[indeks];
-      return profil ? { name: profil.ime, color, avatar: profil.avatar, idIgraca: profil.idIgraca } : null;
+      return profil ? { name: profil.ime, color, avatar: profil.avatar, idIgraca: profil.idIgraca, grupaUzrasta: profil.grupaUzrasta } : null;
     }));
     setPrijavljen(true);
     setProfilesReady(true);
@@ -256,7 +257,7 @@ export default function LoginScreen() {
     }
 
     try {
-      await odaberiLokalniProfil(profil.idIgraca, profil.name);
+      await odaberiLokalniProfil(profil.idIgraca, profil.name, profil.grupaUzrasta);
       setProfilesError(null);
       router.push('/categories');
     } catch {

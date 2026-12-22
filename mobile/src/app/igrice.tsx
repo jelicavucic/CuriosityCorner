@@ -7,7 +7,7 @@ import { PozadinaIgre } from '../components/pozadina-igre';
 import { nazivBodova } from '../lib/bodovi-tekst';
 import { mobilniApi } from '../mobilni-api';
 
-type Igrica = { id: number; idKategorije: number; naziv: string; opis: string | null; status: string };
+type Igrica = { id: number; idKategorije: number; naziv: string; opis: string | null; status: string; minimalniUzrast: number; maksimalniUzrast: number };
 type Nivo = { id: number; idIgrice: number; redniBroj: number; naziv: string; bodoviZaOtkljucavanje: number };
 type Aktivnost = { id: number; idNivoa: number; idTipa: number; redniBroj: number; uputstvo: string; brojBodova: number };
 type TipAktivnosti = { id: number; oznaka: string };
@@ -53,8 +53,11 @@ export default function IgriceScreen() {
     setUcitavanje(true);
     setGreska(null);
     try {
+      const lokalniProfil = await dohvatiLokalniProfil();
+      const idIgraca = lokalniProfil && /^igrac:(\d+)$/.exec(lokalniProfil.id)?.[1];
+      if (!idIgraca) throw new Error('Izaberi dječiji profil prije pregleda igrica.');
       const [odgovorIgrice, odgovorNivoi, odgovorAktivnosti, odgovorTipovi] = await Promise.all([
-        mobilniApi('/api/igrice', { signal }),
+        mobilniApi(`/api/igraci/${idIgraca}/igrice`, { signal }),
         mobilniApi('/api/nivoi', { signal }),
         mobilniApi('/api/aktivnosti', { signal }),
         mobilniApi('/api/tipovi-aktivnosti', { signal }),

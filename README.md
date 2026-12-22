@@ -139,6 +139,7 @@ Osnovna adresa je `http://localhost:8080`.
 | POST | `/api/registracija/email/potvrdi-kod` |
 | POST | `/api/registracija` ili `/api/igraci` |
 | GET | `/api/igraci` |
+| GET | `/api/igraci/{id}/igrice` |
 | PUT | `/api/igraci/{id}/avatar` |
 | GET | `/api/aktivnosti/{id}/memorija` |
 | GET | `/api/aktivnosti/{id}/osmosmjerka` |
@@ -161,8 +162,16 @@ Registracija koristi dvije rute za potvrdu e-maila: `POST
 /api/registracija/email/posalji-kod` šalje šestocifreni kod, a `POST
 /api/registracija/email/potvrdi-kod` potvrđuje kod. Nakon potvrde se nalog kreira
 preko `POST /api/registracija` (isti zahtjev prihvata i `POST /api/igraci`).
-`GET /api/igraci` vraća profile korisnika, a `PUT /api/igraci/{id}/avatar`
-mijenja avatar izabranog profila.
+`GET /api/igraci` vraća profile korisnika, uključujući `grupaUzrasta`, a
+`PUT /api/igraci/{id}/avatar` mijenja avatar izabranog profila. Za katalog
+izabranog dječijeg profila koristi se `GET /api/igraci/{id}/igrice`. Backend
+provjerava da profil pripada prijavljenom korisniku i vraća samo aktivne igre
+čiji raspon `MinimalniUzrast`/`MaksimalniUzrast` odgovara uzrastu profila.
+
+Admin pri unosu igre bira jednu od vrijednosti `4–5`, `6–7`, `8–9` ili
+`10+ godina`. Dropdown se na serveru mapira na postojeće numeričke kolone
+(`4–5` → `4`–`5`, `6–7` → `6`–`7`, `8–9` → `8`–`9`, `10+` → `10`–`99`),
+pa za ovu promjenu nije potrebna migracija baze.
 
 Nivo se pokreće sa `POST /api/pokusaji-igre` i tijelom
 `{"idIgraca":5,"idIgrice":2,"idNivoa":8}`. Za svaku odabranu aktivnost zatim

@@ -13,6 +13,17 @@ export type Igrica = {
   maksimalniUzrast: number;
 };
 
+const OPCIJE_UZRASTA = [
+  { vrijednost: '4_5', naziv: '4–5 godina', minimalni: 4, maksimalni: 5 },
+  { vrijednost: '6_7', naziv: '6–7 godina', minimalni: 6, maksimalni: 7 },
+  { vrijednost: '8_9', naziv: '8–9 godina', minimalni: 8, maksimalni: 9 },
+  { vrijednost: '10_PLUS', naziv: '10+ godina', minimalni: 10, maksimalni: 99 },
+] as const;
+
+function uzrastZaRaspon(minimalni: number | undefined, maksimalni: number | undefined) {
+  return OPCIJE_UZRASTA.find(opcija => opcija.minimalni === minimalni && opcija.maksimalni === maksimalni)?.vrijednost ?? '';
+}
+
 const izgledIgrice = new Map([
   ['avantura brojeva', { Ikona: Blocks, boja: 'zuta' }],
   ['brojčana misija', { Ikona: Calculator, boja: 'mint' }],
@@ -144,11 +155,10 @@ export function NovaIgrica({
     const forma = event.currentTarget;
     const podaci = new FormData(forma);
     const naziv = String(podaci.get('naziv')).trim();
-    const minimalniUzrast = Number(podaci.get('minimalniUzrast'));
-    const maksimalniUzrast = Number(podaci.get('maksimalniUzrast'));
+    const uzrast = OPCIJE_UZRASTA.find(opcija => opcija.vrijednost === podaci.get('uzrast'));
 
-    if (!naziv || maksimalniUzrast < minimalniUzrast) {
-      setGreska(naziv ? 'Maksimalni uzrast ne smije biti manji od minimalnog.' : 'Unesite naziv igrice.');
+    if (!naziv || !uzrast) {
+      setGreska(naziv ? 'Odaberite uzrast igrice.' : 'Unesite naziv igrice.');
       return;
     }
 
@@ -163,8 +173,8 @@ export function NovaIgrica({
         status: podaci.has('aktivna') ? 'AKTIVNA'
           : igricaZaUredjivanje?.status === 'AKTIVNA' ? 'NEAKTIVNA'
             : igricaZaUredjivanje?.status ?? 'NACRT',
-        minimalniUzrast,
-        maksimalniUzrast,
+        minimalniUzrast: uzrast.minimalni,
+        maksimalniUzrast: uzrast.maksimalni,
       });
       if (odgovor.status === 401 || odgovor.status === 403) {
         throw new Error('Provjerite administratorsku sesiju pa pokušajte ponovo.');
@@ -220,18 +230,12 @@ export function NovaIgrica({
         <input name="aktivna" type="checkbox" defaultChecked={igricaZaUredjivanje?.status === 'AKTIVNA'} />
         Aktivna
       </label>
-      <div className="uzrasti">
-        <div>
-          <label>Minimalni uzrast
-            <input name="minimalniUzrast" defaultValue={igricaZaUredjivanje?.minimalniUzrast} type="number" min={0} max={2147483647} required />
-          </label>
-        </div>
-        <div>
-          <label>Maksimalni uzrast
-            <input name="maksimalniUzrast" defaultValue={igricaZaUredjivanje?.maksimalniUzrast} type="number" min={0} max={2147483647} required />
-          </label>
-        </div>
-      </div>
+      <label>Uzrast
+        <select name="uzrast" defaultValue={uzrastZaRaspon(igricaZaUredjivanje?.minimalniUzrast, igricaZaUredjivanje?.maksimalniUzrast)} required>
+          <option value="" disabled>Odaberite uzrast</option>
+          {OPCIJE_UZRASTA.map(opcija => <option key={opcija.vrijednost} value={opcija.vrijednost}>{opcija.naziv}</option>)}
+        </select>
+      </label>
       {greska && <p className="error" role="alert">{greska}</p>}
       <div className="nova-igrica-akcije">
         <button type="button" className="secondary" disabled={salje} onClick={() => dijalog.current?.close()}>Otkaži</button>
