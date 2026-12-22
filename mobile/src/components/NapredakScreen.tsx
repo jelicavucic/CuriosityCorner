@@ -6,6 +6,28 @@ import { apiUrl, mobilniApi, provjeriOdgovor } from '../mobilni-api';
 type Avatar = { id: number; naziv: string; putanjaSlike: string };
 type Profil = { idIgraca: string; ime: string; avatar: Avatar | null };
 
+function vrijemeAktivnosti(zavrsene: Rezultat[], sada = new Date()) {
+  const danas = new Date(sada.getFullYear(), sada.getMonth(), sada.getDate()).getTime();
+  const mjesec = new Date(sada.getFullYear(), sada.getMonth(), 1).getTime();
+  const intervali = zavrsene.map(r => ({
+    od: Date.parse(r.vrijemePocetka),
+    do: Math.min(Date.parse(r.vrijemeZavrsetka ?? ''), sada.getTime()),
+  })).filter(i => i.do > i.od && i.do > mjesec).sort((a, b) => a.od - b.od);
+
+  // Brojimo samo dio intervala u odabranom periodu, bez dupliranja preklapanja.
+  function trajanje(pocetak: number) {
+    let kraj = pocetak;
+    let ukupno = 0;
+    for (const i of intervali) {
+      ukupno += Math.max(0, i.do - Math.max(kraj, i.od));
+      kraj = Math.max(kraj, i.do);
+    }
+    const minute = Math.floor(ukupno / 60000);
+    return String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+  }
+  return { danas: trajanje(danas), mjesec: trajanje(mjesec) };
+}
+
 function izracunajNiz(zavrsene: Rezultat[], danas = new Date()) {
   // Kalendarske dane poredimo bez uticaja pomjeranja sata.
   const dan = (godina: number, mjesec: number, datum: number) =>
@@ -34,9 +56,9 @@ function brojDana(broj: number) {
   return broj + (broj % 10 === 1 && broj % 100 !== 11 ? ' dan' : ' dana');
 }
 
-type Statistika = { niz: ReturnType<typeof izracunajNiz>; zavrsene: Set<number>; aktivnosti: number; igrice: number; nivoi: number };
-type Rezultat = { vrijemeZavrsetka: string | null; idAktivnosti: number; statusAktivnosti: string };
-type Napredak = { brojZavrsenihNivoa: number; nivoi: { idIgrice: number }[] };
+type Statistika = { bodovi: number; vrijeme: ReturnType<typeof vrijemeAktivnosti>; niz: ReturnType<typeof izracunajNiz>; zavrsene: Set<number>; aktivnosti: number; igrice: number; nivoi: number };
+type Rezultat = { vrijemePocetka: string; vrijemeZavrsetka: string | null; idAktivnosti: number; statusAktivnosti: string };
+type Napredak = { ukupniBodovi: number; brojZavrsenihNivoa: number; nivoi: { idIgrice: number }[] };
 
 async function ucitajStatistiku(id: string, signal: AbortSignal): Promise<Statistika> {
   async function dohvati(ruta: string) {
@@ -50,12 +72,14 @@ async function ucitajStatistiku(id: string, signal: AbortSignal): Promise<Statis
     dohvati('rezultati-aktivnosti'),
   ]);
   if (!Array.isArray(napredak?.nivoi) || !Number.isInteger(napredak.brojZavrsenihNivoa)
-      || !Array.isArray(rezultati)) {
+      || !Number.isFinite(napredak.ukupniBodovi) || !Array.isArray(rezultati)) {
     throw new Error('Neispravan odgovor za statistiku.');
   }
   const zavrsene = rezultati.filter(r => r.statusAktivnosti === 'ZAVRSEN');
   const ids = new Set(zavrsene.map(r => r.idAktivnosti));
   return {
+    bodovi: napredak.ukupniBodovi,
+    vrijeme: vrijemeAktivnosti(zavrsene),
     niz: izracunajNiz(zavrsene),
     zavrsene: ids,
     aktivnosti: ids.size,
@@ -90,6 +114,12 @@ function KarticeNapretka({ id }: { id: string }) {
   );
   if (!podaci) return <ActivityIndicator accessibilityLabel="Učitavam statistiku" color="#238A7B" />;
 
+  const dodatneStatistike = [
+    { naziv: 'Ukupni\nbodovi', vrijednost: podaci.bodovi, ikona: '🌟', boja: '#FCE8F0' },
+    { naziv: 'Vrijeme učenja\ndanas', vrijednost: podaci.vrijeme.danas, ikona: '⏱️', boja: '#E9E3FA' },
+    { naziv: 'Ukupno vrijeme\novaj mjesec', vrijednost: podaci.vrijeme.mjesec, ikona: '📅', boja: '#FFF1D5' },
+  ];
+
   const niz = podaci.niz;
   const zbirneStatistike = [
     { broj: podaci.aktivnosti, naziv: 'Završene aktivnosti', ikona: '✅', boja: '#E5F5E7' },
@@ -121,6 +151,15 @@ function KarticeNapretka({ id }: { id: string }) {
         ))}
       </View>
       <NapredakKategorija zavrsene={podaci.zavrsene} />
+      <View style={styles.detailStatsRow}>
+        {dodatneStatistike.map((stat) => (
+          <View key={stat.naziv} style={[styles.detailCard, { backgroundColor: stat.boja }]}>
+            <View style={styles.detailMark}><Text style={styles.detailMarkText}>{stat.ikona}</Text></View>
+            <Text style={styles.detailValue}>{stat.vrijednost}</Text>
+            <Text style={styles.detailLabel}>{stat.naziv}</Text>
+          </View>
+        ))}
+      </View>
     </>
   );
 }
@@ -231,13 +270,6 @@ function NapredakKategorija({ zavrsene }: { zavrsene: Set<number> }) {
   );
 }
 
-// TODO: zamijeniti podacima sa API-ja
-const dodatneStatistike = [
-  { naziv: 'Završene\naktivnosti', vrijednost: '24', ikona: '🌟', boja: '#FCE8F0' },
-  { naziv: 'Vrijeme učenja\ndanas', vrijednost: '00:36', ikona: '⏱️', boja: '#E9E3FA' },
-  { naziv: 'Ukupno vrijeme\novaj mjesec', vrijednost: '04:28', ikona: '📅', boja: '#FFF1D5' },
-];
-
 function avatarUrl(avatar: Avatar | null) {
   if (!avatar?.putanjaSlike) return null;
   if (/^https?:\/\//i.test(avatar.putanjaSlike)) return avatar.putanjaSlike;
@@ -327,16 +359,6 @@ export default function NapredakScreen() {
       </View>
 
       {odabraniProfil && <KarticeNapretka key={odabraniProfil.idIgraca} id={odabraniProfil.idIgraca} />}
-
-      <View style={styles.detailStatsRow}>
-        {dodatneStatistike.map((stat) => (
-          <View key={stat.naziv} style={[styles.detailCard, { backgroundColor: stat.boja }]}>
-            <View style={styles.detailMark}><Text style={styles.detailMarkText}>{stat.ikona}</Text></View>
-            <Text style={styles.detailValue}>{stat.vrijednost}</Text>
-            <Text style={styles.detailLabel}>{stat.naziv}</Text>
-          </View>
-        ))}
-      </View>
 
       <View style={styles.button}><Text style={styles.buttonText}>Detalji  {'>'}</Text></View>
     </ScrollView>
