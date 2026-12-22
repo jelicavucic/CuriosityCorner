@@ -58,6 +58,7 @@ public class AdminSecurityConfig {
                 putanje.matcher("/api/pokusaji-igre/**"),
                 putanje.matcher("/api/pokusaji-aktivnosti/**"),
                 putanje.matcher("/api/igraci/{id}/napredak"),
+                putanje.matcher("/api/igraci/{id}/bodovi-igrica"),
                 putanje.matcher("/api/igraci/{id}/rezultati-aktivnosti"),
                 putanje.matcher("/api/igraci/{id}/pokusaji-igre"));
         return http

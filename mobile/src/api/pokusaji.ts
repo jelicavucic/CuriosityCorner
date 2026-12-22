@@ -23,7 +23,7 @@ async function zahtjev<T>(putanja: string, metoda: 'GET' | 'POST', tijelo?: unkn
 }
 
 export const pokusajiApi = {
-  napredak: (idIgraca: number) => zahtjev<Napredak>(`/api/igraci/${idIgraca}/napredak`, 'GET'),
+  bodoviIgrica: (idIgraca: number) => zahtjev<Record<string, number>>(`/api/igraci/${idIgraca}/bodovi-igrica`, 'GET'),
   zapocni: (idIgraca: number, idIgrice: number, idNivoa: number) =>
     zahtjev<PokusajNivoa>('/api/pokusaji-igre', 'POST', { idIgraca, idIgrice, idNivoa }),
   dohvati: (id: number) => zahtjev<PokusajNivoa>(`/api/pokusaji-igre/${id}`, 'GET'),

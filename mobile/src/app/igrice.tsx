@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { dohvatiLokalniProfil, type LokalniProfil } from '../lib/lokalni-rezultati';
-import { pokusajiApi, type Napredak } from '../api/pokusaji';
+import { pokusajiApi } from '../api/pokusaji';
 import { PozadinaIgre } from '../components/pozadina-igre';
 import { nazivBodova } from '../lib/bodovi-tekst';
 import { mobilniApi } from '../mobilni-api';
@@ -25,7 +25,7 @@ export default function IgriceScreen() {
   const [aktivnosti, setAktivnosti] = useState<Aktivnost[]>([]);
   const [tipovi, setTipovi] = useState<TipAktivnosti[]>([]);
   const [profil, setProfil] = useState<LokalniProfil | null>(null);
-  const [napredak, setNapredak] = useState<Napredak | null>(null);
+  const [napredak, setNapredak] = useState<Record<string, number> | null>(null);
   const [stanjeNapretka, setStanjeNapretka] = useState<'ucitava' | 'spremno' | 'greska'>('ucitava');
   const [pokreceNivo, setPokreceNivo] = useState(false);
   const [porukaNivoa, setPorukaNivoa] = useState('');
@@ -40,7 +40,7 @@ export default function IgriceScreen() {
       if (!aktivan) return;
       setProfil(odabrani);
       const id = odabrani && /^igrac:(\d+)$/.exec(odabrani.id)?.[1];
-      const bodovi = id ? await pokusajiApi.napredak(Number(id)) : null;
+      const bodovi = id ? await pokusajiApi.bodoviIgrica(Number(id)) : null;
       if (aktivan) {
         setNapredak(bodovi);
         setStanjeNapretka('spremno');
@@ -91,8 +91,7 @@ export default function IgriceScreen() {
   const aktivnostiNivoa = aktivnosti.filter((a) => a.idNivoa === odabraniNivo?.id).sort((a, b) => a.redniBroj - b.redniBroj);
   const podrzanNivo = aktivnostiNivoa.length > 0 && aktivnostiNivoa.every(a =>
     ['memorija', 'osmosmjerka', 'pitanje', 'spajanje', 'razvrstavanje'].includes(tipovi.find(t => t.id === a.idTipa)?.oznaka.toLowerCase() ?? ''));
-  const ukupnoBodova = napredak?.nivoi.filter(n => n.idIgrice === odabrana?.id)
-    .reduce((zbir, n) => zbir + n.najboljiBodovi, 0) ?? 0;
+  const ukupnoBodova = odabrana ? (napredak?.[odabrana.id] ?? 0) : 0;
 
   const nazad = () => {
     if (odabraniNivo) setOdabraniNivo(null);
