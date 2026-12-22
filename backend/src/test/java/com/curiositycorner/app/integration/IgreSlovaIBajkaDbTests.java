@@ -74,6 +74,7 @@ class IgreSlovaIBajkaDbTests {
         mvc.perform(dohvati(osnova + "/slaganje-slova"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.brojSlova").value(3))
+                .andExpect(jsonPath("$.maksimalniBodovi").value(10))
                 .andExpect(jsonPath("$.duzineRijeci[0]").value(3))
                 .andExpect(jsonPath("$.ponudjenaSlova", hasSize(3)))
                 .andExpect(jsonPath("$.ciljniTekst").doesNotExist())
@@ -158,6 +159,7 @@ class IgreSlovaIBajkaDbTests {
                 .andExpect(jsonPath("$.naslov").value("Medo"))
                 .andExpect(jsonPath("$.posljednjaPozicijaSekunde").value(0))
                 .andExpect(jsonPath("$.posljednjiZnak").value(0))
+                .andExpect(jsonPath("$.maksimalniBodovi").value(10))
                 .andExpect(jsonPath("$.zavrseno").value(false));
 
         // Slušanje upisuje samo sekunde, čitanje samo znak; polje koje nije poslano ostaje.

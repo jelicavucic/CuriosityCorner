@@ -4,6 +4,7 @@ import com.curiositycorner.app.dto.pokusaj.PotezResponse;
 import com.curiositycorner.app.dto.slaganjeslova.*;
 import com.curiositycorner.app.entity.PostavljenoSlovo;
 import com.curiositycorner.app.exception.ApiException;
+import com.curiositycorner.app.repository.AktivnostRepository;
 import com.curiositycorner.app.repository.PostavljenoSlovoRepository;
 import com.curiositycorner.app.repository.SlaganjeSlovaRepository;
 import org.springframework.stereotype.Service;
@@ -24,12 +25,14 @@ public class IgraSlaganjaSlovaService {
     private final PokusajAktivnostiService pokusaji;
     private final SlaganjeSlovaRepository slaganja;
     private final PostavljenoSlovoRepository postavljena;
+    private final AktivnostRepository aktivnosti;
 
     public IgraSlaganjaSlovaService(PokusajAktivnostiService pokusaji, SlaganjeSlovaRepository slaganja,
-                                    PostavljenoSlovoRepository postavljena) {
+                                    PostavljenoSlovoRepository postavljena, AktivnostRepository aktivnosti) {
         this.pokusaji = pokusaji;
         this.slaganja = slaganja;
         this.postavljena = postavljena;
+        this.aktivnosti = aktivnosti;
     }
 
     /** Podaci za igranje i obnovu ekrana. Ne otkriva redoslijed slova. */
@@ -40,7 +43,8 @@ public class IgraSlaganjaSlovaService {
                 .orElseThrow(() -> new ApiException(NOT_FOUND, "Slaganje slova nije pronađeno."));
         var slova = slova(konfiguracija.getCiljniTekst());
         return new SlaganjeSlovaZaIgranjeResponse(slova.size(), duzineRijeci(konfiguracija.getCiljniTekst()),
-                ponudjenaSlova(slova, idAktivnosti), konfiguracija.getPutanjaSlike(), potvrdjena(id));
+                ponudjenaSlova(slova, idAktivnosti), konfiguracija.getPutanjaSlike(),
+                maksimalniBodovi(idAktivnosti), potvrdjena(id));
     }
 
     public SlovoResponse slovo(long id, SlovoRequest zahtjev) {
@@ -80,6 +84,13 @@ public class IgraSlaganjaSlovaService {
 
         return new SlovoResponse(potez.idZahtjeva(), potez.vrsta(), potez.sadrzaj(), potez.tacno(),
                 potez.dodijeljeniBodovi(), potez.osvojeniBodovi(), potez.zavrsena(), potvrdjena(id));
+    }
+
+    private long maksimalniBodovi(long idAktivnosti) {
+        var aktivnost = aktivnosti.findById(idAktivnosti)
+                .orElseThrow(() -> new ApiException(NOT_FOUND, "Aktivnost nije pronađena."));
+        long bodovi = aktivnost.getBrojBodova();
+        return bodovi;
     }
 
     private List<PotvrdjenoSlovo> potvrdjena(long id) {

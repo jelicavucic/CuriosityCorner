@@ -22,16 +22,19 @@ public class IgraBajkeService {
     private final BajkaRepository bajke;
     private final PregledBajkeRepository pregledi;
     private final PristupIgraca pristup;
+    private final AktivnostRepository aktivnosti;
 
     public IgraBajkeService(PokusajAktivnostiService pokusaji, PokusajIgreRepository igre,
                             PokusajAktivnostiRepository pokusajiRepo, BajkaRepository bajke,
-                            PregledBajkeRepository pregledi, PristupIgraca pristup) {
+                            PregledBajkeRepository pregledi, PristupIgraca pristup,
+                            AktivnostRepository aktivnosti) {
         this.pokusaji = pokusaji;
         this.igre = igre;
         this.pokusajiRepo = pokusajiRepo;
         this.bajke = bajke;
         this.pregledi = pregledi;
         this.pristup = pristup;
+        this.aktivnosti = aktivnosti;
     }
 
     @Transactional(readOnly = true)
@@ -42,7 +45,15 @@ public class IgraBajkeService {
         var pregled = pregledi.findById(id).orElse(null);
         return new BajkaZaIgranjeResponse(bajka.getNaslov(), bajka.getTekst(), bajka.getPutanjaNaslovneSlike(),
                 bajka.getPutanjaAudioZapisa(), pregled == null ? 0 : pregled.getPosljednjaPozicijaSekunde(),
-                pregled == null ? 0 : pregled.getPosljednjiZnak(), pregled != null && pregled.isZavrseno());
+                pregled == null ? 0 : pregled.getPosljednjiZnak(), maksimalniBodovi(idAktivnosti),
+                pregled != null && pregled.isZavrseno());
+    }
+
+    private long maksimalniBodovi(long idAktivnosti) {
+        var aktivnost = aktivnosti.findById(idAktivnosti)
+                .orElseThrow(() -> new ApiException(NOT_FOUND, "Aktivnost nije pronađena."));
+        long bodovi = aktivnost.getBrojBodova();
+        return bodovi;
     }
 
     /** Upisuje mjesto za nastavak (sekunde slušanja i/ili znak čitanja). Ponovljen zahtjev je bezopasan. */

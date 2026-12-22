@@ -9,6 +9,7 @@ export type SlaganjeSlova = {
   duzineRijeci: number[];
   ponudjenaSlova: string[];
   putanjaSlike: string | null;
+  maksimalniBodovi: number;
   potvrdjenaSlova: PotvrdjenoSlovo[];
 };
 
@@ -31,6 +32,7 @@ export type Bajka = {
   posljednjaPozicijaSekunde: number;
   /** Broj slova (bez razmaka) pročitanih prije stranice na kojoj je dijete stalo. */
   posljednjiZnak: number;
+  maksimalniBodovi: number;
   zavrseno: boolean;
 };
 
@@ -138,7 +140,17 @@ export const stvarniApi: IgreApi = {
 // ---------------------------------------------------------------------------------------------
 const MAKSIMUM_BODOVA = 10;
 const PROBNO_SLOVA = ['M', 'A', 'Č', 'K', 'A'];
-const probnoStanje = { potvrdjena: new Map<number, string>(), bodovi: 0, pozicijaBajke: 0, znakBajke: 0, bajkaZavrsena: false };
+type ProbnoStanje = { potvrdjena: Map<number, string>; bodovi: number; pozicijaBajke: number; znakBajke: number; bajkaZavrsena: boolean };
+const probnaStanja = new Map<number, ProbnoStanje>();
+/** Svaki probni pokušaj (ID) ima svoje stanje, pa završeno čitanje ne utiče na slušanje ni na slaganje slova. */
+const probnoStanje = (id: number): ProbnoStanje => {
+  let stanje = probnaStanja.get(id);
+  if (!stanje) {
+    stanje = { potvrdjena: new Map(), bodovi: 0, pozicijaBajke: 0, znakBajke: 0, bajkaZavrsena: false };
+    probnaStanja.set(id, stanje);
+  }
+  return stanje;
+};
 
 const PROBNA_BAJKA =
   'Jednom davno, u šumi punoj zelenih drveća, živio je mali medo po imenu Medo Miško. ' +
@@ -152,50 +164,54 @@ const PROBNA_BAJKA =
 const odgodi = <T,>(vrijednost: T) => pauza(250).then(() => vrijednost);
 
 export const probniApi: IgreApi = {
-  slaganjeSlova: () => odgodi({
+  slaganjeSlova: (id) => odgodi({
     brojSlova: PROBNO_SLOVA.length,
     duzineRijeci: [PROBNO_SLOVA.length],
     ponudjenaSlova: ['K', 'A', 'M', 'A', 'Č'],
     putanjaSlike: null,
-    potvrdjenaSlova: potvrdjenaIzProbnog(),
+    maksimalniBodovi: MAKSIMUM_BODOVA,
+    potvrdjenaSlova: potvrdjenaIzProbnog(id),
   }),
-  posaljiSlovo: async (_id, pozicija, znak, idZahtjeva) => {
+  posaljiSlovo: async (id, pozicija, znak, idZahtjeva) => {
     await pauza(250);
+    const stanje = probnoStanje(id);
     if (pozicija < 0 || pozicija >= PROBNO_SLOVA.length) throw new ApiGreska(400, 'Pozicija ne postoji u ciljnom tekstu.');
     const tacno = PROBNO_SLOVA[pozicija] === znak.toUpperCase();
     let dodijeljeni = 0;
-    if (tacno && !probnoStanje.potvrdjena.has(pozicija)) {
-      const k = probnoStanje.potvrdjena.size + 1;
+    if (tacno && !stanje.potvrdjena.has(pozicija)) {
+      const k = stanje.potvrdjena.size + 1;
       const n = PROBNO_SLOVA.length;
       dodijeljeni = Math.floor((MAKSIMUM_BODOVA * k) / n) - Math.floor((MAKSIMUM_BODOVA * (k - 1)) / n);
-      probnoStanje.potvrdjena.set(pozicija, znak.toUpperCase());
+      stanje.potvrdjena.set(pozicija, znak.toUpperCase());
     }
-    probnoStanje.bodovi += dodijeljeni;
+    stanje.bodovi += dodijeljeni;
     return {
       idZahtjeva, vrsta: 'slova', sadrzaj: `${pozicija}:${znak}`, tacno,
-      dodijeljeniBodovi: dodijeljeni, osvojeniBodovi: probnoStanje.bodovi,
-      zavrsena: probnoStanje.potvrdjena.size === PROBNO_SLOVA.length,
-      potvrdjenaSlova: potvrdjenaIzProbnog(),
+      dodijeljeniBodovi: dodijeljeni, osvojeniBodovi: stanje.bodovi,
+      zavrsena: stanje.potvrdjena.size === PROBNO_SLOVA.length,
+      potvrdjenaSlova: potvrdjenaIzProbnog(id),
     };
   },
-  bajka: () => odgodi({
+  bajka: (id) => odgodi({
     naslov: 'Medo i zeko', tekst: PROBNA_BAJKA, putanjaNaslovneSlike: null, putanjaAudioZapisa: null,
-    posljednjaPozicijaSekunde: probnoStanje.pozicijaBajke, posljednjiZnak: probnoStanje.znakBajke,
-    zavrseno: probnoStanje.bajkaZavrsena,
+    posljednjaPozicijaSekunde: probnoStanje(id).pozicijaBajke, posljednjiZnak: probnoStanje(id).znakBajke,
+    maksimalniBodovi: MAKSIMUM_BODOVA,
+    zavrseno: probnoStanje(id).bajkaZavrsena,
   }),
-  spremiPoziciju: async (_id, { sekunde, znak }) => {
-    if (sekunde !== undefined) probnoStanje.pozicijaBajke = Math.floor(sekunde);
-    if (znak !== undefined) probnoStanje.znakBajke = Math.floor(znak);
+  spremiPoziciju: async (id, { sekunde, znak }) => {
+    const stanje = probnoStanje(id);
+    if (sekunde !== undefined) stanje.pozicijaBajke = Math.floor(sekunde);
+    if (znak !== undefined) stanje.znakBajke = Math.floor(znak);
   },
-  zavrsiBajku: async (_id, idZahtjeva) => {
+  zavrsiBajku: async (id, idZahtjeva) => {
     await pauza(250);
-    probnoStanje.bajkaZavrsena = true;
+    probnoStanje(id).bajkaZavrsena = true;
     return { idZahtjeva, tacno: true, dodijeljeniBodovi: MAKSIMUM_BODOVA, osvojeniBodovi: MAKSIMUM_BODOVA, zavrsena: true };
   },
 };
 
-function potvrdjenaIzProbnog(): PotvrdjenoSlovo[] {
-  return [...probnoStanje.potvrdjena.entries()].sort((a, b) => a[0] - b[0])
+function potvrdjenaIzProbnog(id: number): PotvrdjenoSlovo[] {
+  return [...probnoStanje(id).potvrdjena.entries()].sort((a, b) => a[0] - b[0])
     .map(([pozicija, znak]) => ({ pozicija, znak }));
 }
 

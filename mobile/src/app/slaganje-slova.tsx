@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Image, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity,
@@ -6,7 +6,8 @@ import {
 } from 'react-native';
 
 import { adresaFajla, ApiGreska, izaberiApi, noviUUID, type PotvrdjenoSlovo, type SlaganjeSlova } from '@/api/igre-api';
-import { NavigacijaIgre } from '@/components/igre/navigacija-igre';
+import { IgraRezultat } from '@/components/igre/igra-rezultat';
+import { IgraZaglavlje } from '@/components/igre/igra-zaglavlje';
 
 /** Pločice koje su već iskorištene za potvrđena slova (isti znak = prva slobodna pločica s tim znakom). */
 function iskoristenePlocice(ponudjena: string[], potvrdjena: PotvrdjenoSlovo[]): Set<number> {
@@ -20,10 +21,9 @@ function iskoristenePlocice(ponudjena: string[], potvrdjena: PotvrdjenoSlovo[]):
 
 export default function SlaganjeSlovaScreen() {
   const { idPokusajaAktivnosti, probno } = useLocalSearchParams<{ idPokusajaAktivnosti?: string; probno?: string }>();
-  const router = useRouter();
   const { width } = useWindowDimensions();
   const jeProbno = probno === '1';
-  const idPokusaja = Number(idPokusajaAktivnosti ?? 0);
+  const idPokusaja = Number(idPokusajaAktivnosti ?? (jeProbno ? 1 : 0)); // probni ekrani imaju odvojeno stanje
   const api = useMemo(() => izaberiApi(jeProbno), [jeProbno]);
 
   const [igra, setIgra] = useState<SlaganjeSlova>();
@@ -56,6 +56,8 @@ export default function SlaganjeSlovaScreen() {
         setIgra(podaci);
         setPotvrdjena(podaci.potvrdjenaSlova);
         setZavrseno(podaci.potvrdjenaSlova.length >= podaci.brojSlova);
+        // bodovi se dodjeljuju po slovima, pa se mogu izračunati iz potvrđenih slova
+        setBodovi(Math.floor((podaci.maksimalniBodovi * podaci.potvrdjenaSlova.length) / Math.max(1, podaci.brojSlova)));
       })
       .catch((e) => { if (!otkazano) setGreska(e instanceof Error ? e.message : 'Učitavanje nije uspjelo.'); })
       .finally(() => { if (!otkazano) setUcitavanje(false); });
@@ -114,25 +116,23 @@ export default function SlaganjeSlovaScreen() {
 
   return (
     <ImageBackground source={require('../../assets/images/pozadinaABC.png')} resizeMode="cover" style={styles.background}>
-      <NavigacijaIgre />
-      <ScrollView contentContainerStyle={styles.sadrzaj}>
-        <Text accessibilityRole="header" style={styles.naslov}>Složi riječ</Text>
-        {jeProbno && <Text style={styles.probno}>Probni podaci</Text>}
+      <IgraZaglavlje naslov="Složi riječ" probno={jeProbno} uputa="Dodirni slova redom i složi riječ."
+        chipovi={igra ? [`Slova: ${potvrdjena.length}/${igra.brojSlova}`, `Bodovi: ${bodovi}/${igra.maksimalniBodovi}`] : []} />
 
+      <ScrollView contentContainerStyle={styles.sadrzaj}>
         {ucitavanje ? (
           <ActivityIndicator accessibilityLabel="Učitavanje" size="large" color="#472c50" style={styles.razmak} />
         ) : !igra ? (
-          <View style={styles.poruka}>
+          <View style={styles.kartica}>
             <Text style={styles.tekst}>{greska ?? 'Igra trenutno nije dostupna.'}</Text>
             <TouchableOpacity accessibilityRole="button" onPress={() => setPokusaj((n) => n + 1)}>
               <Text style={styles.akcija}>Pokušaj ponovo</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <>
+          <View style={styles.kartica}>
             {slika && <Image source={{ uri: slika }} style={styles.slika} resizeMode="contain"
               accessibilityLabel="Slika uz riječ" />}
-            <Text style={styles.bodovi} accessibilityLiveRegion="polite">Bodovi: {bodovi}</Text>
 
             <View style={styles.polja}>
               {redovi.map((pozicije, red) => (
@@ -155,11 +155,7 @@ export default function SlaganjeSlovaScreen() {
               ))}
             </View>
 
-            {greska && (
-              <View style={styles.poruka} accessibilityRole="alert">
-                <Text style={styles.tekst}>{greska}</Text>
-              </View>
-            )}
+            {greska && <Text style={styles.greska} accessibilityRole="alert">{greska}</Text>}
 
             <View style={styles.plocice}>
               {igra.ponudjenaSlova.map((znak, indeks) => {
@@ -176,21 +172,13 @@ export default function SlaganjeSlovaScreen() {
                 );
               })}
             </View>
-          </>
+            <Text style={styles.napomena}>{pogresna !== null ? 'To nije to slovo. Pokušaj ponovo.' : ' '}</Text>
+          </View>
         )}
       </ScrollView>
 
-      {zavrseno && (
-        <View style={styles.zastor} accessibilityViewIsModal>
-          <View style={styles.cestitka}>
-            <Text style={styles.cestitkaNaslov}>Bravo!</Text>
-            <Text style={styles.tekst}>Složio si riječ i osvojio {bodovi} bodova.</Text>
-            <TouchableOpacity accessibilityRole="button" style={styles.dugme}
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-              <Text style={styles.dugmeTekst}>Nastavi</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+      {zavrseno && igra && (
+        <IgraRezultat naslov="Složi riječ" poruka="Bravo! Riječ je složena!" bodovi={bodovi} maksimum={igra.maksimalniBodovi} />
       )}
     </ImageBackground>
   );
@@ -198,43 +186,32 @@ export default function SlaganjeSlovaScreen() {
 
 const styles = StyleSheet.create({
   background: { flex: 1, width: '100%', height: '100%' },
-  sadrzaj: { alignItems: 'center', paddingBottom: 48, paddingHorizontal: 16 },
-  naslov: {
-    marginTop: 150, paddingVertical: 5, paddingHorizontal: 60, borderRadius: 40, borderWidth: 2,
-    borderColor: '#f48794', backgroundColor: '#F2F58C', color: '#93f4a5', fontSize: 34,
-    fontFamily: 'Baloo2_700Bold', textShadowColor: '#08311a', textShadowOffset: { width: 2, height: 1 },
-    textShadowRadius: 3,
-  },
-  probno: { marginTop: 8, color: '#472c50', fontFamily: 'Baloo2_400Regular', fontSize: 14 },
+  sadrzaj: { alignItems: 'center', paddingHorizontal: 14, paddingTop: 14, paddingBottom: 40 },
   razmak: { marginTop: 60 },
-  slika: { width: 180, height: 180, marginTop: 24, borderRadius: 20, backgroundColor: '#F2F58C' },
-  bodovi: { marginTop: 16, color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 22 },
-  polja: { marginTop: 20, alignItems: 'center', gap: 14 },
+  kartica: {
+    width: '100%', maxWidth: 700, backgroundColor: '#fffffff0', borderRadius: 24, borderWidth: 2, borderColor: '#f1e27a', padding: 16,
+    alignItems: 'center', gap: 14,
+  },
+  slika: { width: 160, height: 160, borderRadius: 20 },
+  polja: { alignItems: 'center', gap: 12, marginTop: 4 },
   redPolja: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
   polje: {
-    borderRadius: 14, borderWidth: 3, borderColor: '#f48794', backgroundColor: '#ffffffcc',
+    borderRadius: 14, borderWidth: 3, borderColor: '#f48794', backgroundColor: '#f6fbf9',
     alignItems: 'center', justifyContent: 'center',
   },
   poljeAktivno: { borderColor: '#33d3b3', backgroundColor: '#fff' },
   poljePuno: { backgroundColor: '#F2F58C', borderColor: '#93f4a5' },
   slovoPolja: { color: '#472c50', fontFamily: 'Baloo2_700Bold' },
-  plocice: { marginTop: 36, flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center' },
+  plocice: { marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
   plocica: {
-    width: 64, height: 70, borderRadius: 18, backgroundColor: '#F2F58C', borderWidth: 3, borderColor: '#f48794',
+    width: 62, height: 68, borderRadius: 18, backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#f1e27a',
     alignItems: 'center', justifyContent: 'center',
   },
   plocicaIskoristena: { opacity: 0.25 },
   plocicaPogresna: { backgroundColor: '#ff9d9d', borderColor: '#d63b3b' },
-  slovoPlocice: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 38 },
-  poruka: { backgroundColor: '#fff1e9', borderRadius: 16, padding: 14, maxWidth: '90%', marginTop: 20 },
+  slovoPlocice: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 36 },
+  napomena: { color: '#d63b3b', fontSize: 14, fontFamily: 'Baloo2_400Regular', textAlign: 'center' },
+  greska: { color: '#d63b3b', fontSize: 16, fontFamily: 'Baloo2_400Regular', textAlign: 'center' },
   tekst: { color: '#472c50', fontSize: 18, fontFamily: 'Baloo2_400Regular', textAlign: 'center' },
-  akcija: { marginTop: 10, color: '#472c50', fontSize: 18, fontFamily: 'Baloo2_700Bold', textAlign: 'center' },
-  zastor: {
-    position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: '#0006',
-    alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 20,
-  },
-  cestitka: { backgroundColor: '#F2F58C', borderRadius: 30, padding: 28, alignItems: 'center', gap: 12, maxWidth: 340 },
-  cestitkaNaslov: { color: '#f48794', fontFamily: 'Baloo2_700Bold', fontSize: 44 },
-  dugme: { marginTop: 8, backgroundColor: '#f48794', borderRadius: 30, paddingVertical: 10, paddingHorizontal: 36 },
-  dugmeTekst: { color: '#fff', fontFamily: 'Baloo2_700Bold', fontSize: 22 },
+  akcija: { marginTop: 6, color: '#472c50', fontSize: 18, fontFamily: 'Baloo2_700Bold', textAlign: 'center' },
 });

@@ -1,5 +1,5 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, AppState, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text,
@@ -7,7 +7,8 @@ import {
 } from 'react-native';
 
 import { adresaFajla, type Bajka, izaberiApi, noviUUID } from '@/api/igre-api';
-import { NavigacijaIgre } from '@/components/igre/navigacija-igre';
+import { IgraRezultat } from '@/components/igre/igra-rezultat';
+import { IgraZaglavlje } from '@/components/igre/igra-zaglavlje';
 import { formatirajVrijeme } from '@/igre/vrijeme';
 
 const SPREMANJE_NA_SVAKIH_SEKUNDI = 5;
@@ -172,9 +173,8 @@ function Slusalica({ uri, naslov, slika, pocetnaPozicija, onPozicija, onKraj }: 
 export default function BajkaSlusanjeScreen() {
   const { idPokusajaAktivnosti, probno, audioUrl } =
     useLocalSearchParams<{ idPokusajaAktivnosti?: string; probno?: string; audioUrl?: string }>();
-  const router = useRouter();
   const jeProbno = probno === '1';
-  const idPokusaja = Number(idPokusajaAktivnosti ?? 0);
+  const idPokusaja = Number(idPokusajaAktivnosti ?? (jeProbno ? 3 : 0)); // probni ekrani imaju odvojeno stanje
   const api = useMemo(() => izaberiApi(jeProbno), [jeProbno]);
 
   const [bajka, setBajka] = useState<Bajka>();
@@ -203,6 +203,7 @@ export default function BajkaSlusanjeScreen() {
         setBajka(podaci);
         setZavrseno(podaci.zavrseno);
         zavrsenoRef.current = podaci.zavrseno;
+        if (podaci.zavrseno) setBodovi(podaci.maksimalniBodovi);
       })
       .catch((e) => { if (!otkazano) setGreska(e instanceof Error ? e.message : 'Učitavanje nije uspjelo.'); })
       .finally(() => { if (!otkazano) setUcitavanje(false); });
@@ -236,9 +237,9 @@ export default function BajkaSlusanjeScreen() {
 
   return (
     <ImageBackground source={require('../../assets/images/pozadinaBajke.png')} resizeMode="cover" style={styles.background}>
-      <NavigacijaIgre />
+      <IgraZaglavlje naslov={bajka?.naslov ?? 'Slušaj bajku'} probno={jeProbno} uputa="Pritisni ▶ i slušaj bajku."
+        chipovi={bajka ? [`Bodovi: ${zavrseno ? bajka.maksimalniBodovi : 0}/${bajka.maksimalniBodovi}`] : []} />
       <ScrollView contentContainerStyle={styles.sadrzaj}>
-        {jeProbno && <Text style={styles.probno}>Probni podaci</Text>}
         {ucitavanje ? (
           <ActivityIndicator accessibilityLabel="Učitavanje" size="large" color="#472c50" style={styles.razmak} />
         ) : !bajka ? (
@@ -268,17 +269,8 @@ export default function BajkaSlusanjeScreen() {
         )}
       </ScrollView>
 
-      {zavrseno && bodovi !== undefined && (
-        <View style={styles.zastor} accessibilityViewIsModal>
-          <View style={styles.cestitka}>
-            <Text style={styles.cestitkaNaslov}>Bravo!</Text>
-            <Text style={styles.tekst}>Poslušao si bajku do kraja i osvojio {bodovi} bodova.</Text>
-            <TouchableOpacity accessibilityRole="button" style={styles.dugme}
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-              <Text style={styles.dugmeTekst}>Nastavi</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+      {zavrseno && bodovi !== undefined && bajka && (
+        <IgraRezultat naslov={bajka.naslov} poruka="Bravo! Poslušao si bajku!" bodovi={bodovi} maksimum={bajka.maksimalniBodovi} />
       )}
     </ImageBackground>
   );
@@ -286,33 +278,27 @@ export default function BajkaSlusanjeScreen() {
 
 const styles = StyleSheet.create({
   background: { flex: 1, width: '100%', height: '100%' },
-  sadrzaj: { alignItems: 'center', paddingTop: 140, paddingBottom: 40, paddingHorizontal: 20 },
-  probno: { color: '#472c50', fontFamily: 'Baloo2_400Regular', fontSize: 14, marginBottom: 8 },
+  sadrzaj: { alignItems: 'center', paddingTop: 14, paddingBottom: 40, paddingHorizontal: 14 },
   razmak: { marginTop: 40 },
   kartica: {
-    width: '100%', maxWidth: 480, backgroundColor: '#fff8ecf2', borderRadius: 28, borderWidth: 3,
-    borderColor: '#33d3b3', padding: 24, alignItems: 'center',
+    width: '100%', maxWidth: 480, backgroundColor: '#fffffff0', borderRadius: 24, borderWidth: 2,
+    borderColor: '#f1e27a', padding: 22, alignItems: 'center',
   },
   slika: { width: 200, height: 200, marginBottom: 12, borderRadius: 20 },
-  naslovBajke: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 32, textAlign: 'center' },
+  naslovBajke: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 28, textAlign: 'center' },
   savjet: { marginTop: 8, color: '#60646C', fontFamily: 'Baloo2_400Regular', fontSize: 16, textAlign: 'center' },
   trakaOkvir: { width: '100%', paddingVertical: 14, marginTop: 8 },
-  traka: { height: 12, borderRadius: 6, backgroundColor: '#d9efe9', overflow: 'hidden' },
+  traka: { height: 12, borderRadius: 6, backgroundColor: '#e3efe9', overflow: 'hidden' },
   trakaPuna: { height: '100%', backgroundColor: '#33d3b3' },
   vremena: { width: '100%', flexDirection: 'row', justifyContent: 'space-between' },
   vrijeme: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 18 },
   kontrole: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 14 },
   velika: { width: 84, height: 84, borderRadius: 42, backgroundColor: '#f48794', alignItems: 'center', justifyContent: 'center' },
   velikaTekst: { color: '#fff', fontSize: 38 },
-  mala: { backgroundColor: '#F2F58C', borderRadius: 24, borderWidth: 2, borderColor: '#33d3b3', paddingVertical: 8, paddingHorizontal: 14 },
+  mala: { backgroundColor: '#F2F58C', borderRadius: 24, borderWidth: 2, borderColor: '#f1e27a', paddingVertical: 8, paddingHorizontal: 14 },
   malaTekst: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 18 },
   onemoguceno: { opacity: 0.35 },
-  poruka: { backgroundColor: '#fff1e9', borderRadius: 16, padding: 14, maxWidth: '90%', marginTop: 16 },
+  poruka: { backgroundColor: '#fffffff0', borderRadius: 16, padding: 14, maxWidth: '90%', marginTop: 16 },
   tekst: { color: '#472c50', fontSize: 18, fontFamily: 'Baloo2_400Regular', textAlign: 'center' },
   akcija: { marginTop: 12, color: '#472c50', fontSize: 18, fontFamily: 'Baloo2_700Bold', textAlign: 'center' },
-  zastor: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: '#0006', alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 20 },
-  cestitka: { backgroundColor: '#F2F58C', borderRadius: 30, padding: 28, alignItems: 'center', gap: 12, maxWidth: 340 },
-  cestitkaNaslov: { color: '#f48794', fontFamily: 'Baloo2_700Bold', fontSize: 44 },
-  dugme: { marginTop: 8, backgroundColor: '#f48794', borderRadius: 30, paddingVertical: 10, paddingHorizontal: 36 },
-  dugmeTekst: { color: '#fff', fontFamily: 'Baloo2_700Bold', fontSize: 22 },
 });
