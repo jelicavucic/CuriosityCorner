@@ -7,25 +7,31 @@ type Avatar = { id: number; naziv: string; putanjaSlike: string };
 type Profil = { idIgraca: string; ime: string; avatar: Avatar | null };
 
 function vrijemeAktivnosti(zavrsene: Rezultat[], sada = new Date()) {
-  const danas = new Date(sada.getFullYear(), sada.getMonth(), sada.getDate()).getTime();
-  const mjesec = new Date(sada.getFullYear(), sada.getMonth(), 1).getTime();
+  const godina = sada.getFullYear();
+  const mjesec = sada.getMonth();
+  const danas = new Date(godina, mjesec, sada.getDate()).getTime();
+  const pocetakPerioda = new Date(godina, mjesec, sada.getDate() - 29).getTime();
   const intervali = zavrsene.map(r => ({
     od: Date.parse(r.vrijemePocetka),
-    do: Math.min(Date.parse(r.vrijemeZavrsetka ?? ''), sada.getTime()),
-  })).filter(i => i.do > i.od && i.do > mjesec).sort((a, b) => a.od - b.od);
+    do: Date.parse(r.vrijemeZavrsetka ?? ''),
+  })).filter(i => i.do > i.od && i.do > pocetakPerioda).sort((a, b) => a.od - b.od);
 
-  // Brojimo samo dio intervala u odabranom periodu, bez dupliranja preklapanja.
-  function trajanje(pocetak: number) {
+  function trajanje(pocetak: number, granica: number) {
     let kraj = pocetak;
     let ukupno = 0;
     for (const i of intervali) {
-      ukupno += Math.max(0, i.do - Math.max(kraj, i.od));
+      if (i.od >= granica) break;
+      ukupno += Math.max(0, Math.min(granica, i.do) - Math.max(kraj, i.od));
       kraj = Math.max(kraj, i.do);
     }
-    const minute = Math.floor(ukupno / 60000);
-    return String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+    const sekunde = Math.floor(ukupno / 1000);
+    return [Math.floor(sekunde / 3600), Math.floor(sekunde / 60) % 60, sekunde % 60]
+      .map(n => String(n).padStart(2, '0')).join(':');
   }
-  return { danas: trajanje(danas), mjesec: trajanje(mjesec) };
+  return {
+    danas: trajanje(danas, sada.getTime()),
+    zadnjih30Dana: trajanje(pocetakPerioda, sada.getTime()),
+  };
 }
 
 function izracunajNiz(zavrsene: Rezultat[], danas = new Date()) {
@@ -57,7 +63,19 @@ function brojDana(broj: number) {
 }
 
 type Statistika = { bodovi: number; vrijeme: ReturnType<typeof vrijemeAktivnosti>; niz: ReturnType<typeof izracunajNiz>; zavrsene: Set<number>; aktivnosti: number; igrice: number; nivoi: number };
-type Rezultat = { vrijemePocetka: string; vrijemeZavrsetka: string | null; idAktivnosti: number; statusAktivnosti: string };
+function ukupnoBodova(rezultati: Rezultat[]) {
+  // Svaki pokušaj ima svoj zbir bodova, uključujući ponovljene igre.
+  const bodovi = new Map<number, number>();
+  for (const r of rezultati) {
+    if (!Number.isInteger(r.idPokusajaAktivnosti) || !Number.isFinite(r.osvojeniBodovi)) {
+      throw new Error('Nedostaju bodovi aktivnosti.');
+    }
+    bodovi.set(r.idPokusajaAktivnosti, r.osvojeniBodovi);
+  }
+  return [...bodovi.values()].reduce((zbir, broj) => zbir + broj, 0);
+}
+
+type Rezultat = { idPokusajaAktivnosti: number; osvojeniBodovi: number; vrijemePocetka: string; vrijemeZavrsetka: string | null; idAktivnosti: number; statusAktivnosti: string };
 type Napredak = { ukupniBodovi: number; brojZavrsenihNivoa: number; nivoi: { idIgrice: number }[] };
 
 async function ucitajStatistiku(id: string, signal: AbortSignal): Promise<Statistika> {
@@ -78,7 +96,7 @@ async function ucitajStatistiku(id: string, signal: AbortSignal): Promise<Statis
   const zavrsene = rezultati.filter(r => r.statusAktivnosti === 'ZAVRSEN');
   const ids = new Set(zavrsene.map(r => r.idAktivnosti));
   return {
-    bodovi: napredak.ukupniBodovi,
+    bodovi: ukupnoBodova(rezultati),
     vrijeme: vrijemeAktivnosti(zavrsene),
     niz: izracunajNiz(zavrsene),
     zavrsene: ids,
@@ -115,9 +133,9 @@ function KarticeNapretka({ id }: { id: string }) {
   if (!podaci) return <ActivityIndicator accessibilityLabel="Učitavam statistiku" color="#238A7B" />;
 
   const dodatneStatistike = [
-    { naziv: 'Ukupni\nbodovi', vrijednost: podaci.bodovi, ikona: '🌟', boja: '#FCE8F0' },
+    { naziv: 'Ukupni bodovi\nsvi pokušaji', vrijednost: podaci.bodovi, ikona: '🌟', boja: '#FCE8F0' },
     { naziv: 'Vrijeme učenja\ndanas', vrijednost: podaci.vrijeme.danas, ikona: '⏱️', boja: '#E9E3FA' },
-    { naziv: 'Ukupno vrijeme\novaj mjesec', vrijednost: podaci.vrijeme.mjesec, ikona: '📅', boja: '#FFF1D5' },
+    { naziv: 'Ukupno vrijeme\nposljednjih 30 dana', vrijednost: podaci.vrijeme.zadnjih30Dana, ikona: '📅', boja: '#FFF1D5' },
   ];
 
   const niz = podaci.niz;
@@ -155,7 +173,7 @@ function KarticeNapretka({ id }: { id: string }) {
         {dodatneStatistike.map((stat) => (
           <View key={stat.naziv} style={[styles.detailCard, { backgroundColor: stat.boja }]}>
             <View style={styles.detailMark}><Text style={styles.detailMarkText}>{stat.ikona}</Text></View>
-            <Text style={styles.detailValue}>{stat.vrijednost}</Text>
+            <Text style={styles.detailValue} numberOfLines={1} adjustsFontSizeToFit>{stat.vrijednost}</Text>
             <Text style={styles.detailLabel}>{stat.naziv}</Text>
           </View>
         ))}
@@ -320,7 +338,7 @@ export default function NapredakScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Nazad na naloge" onPress={() => router.replace('/login')} style={styles.headerButton}>
           <Text style={styles.headerIcon}>←</Text>
         </Pressable>
-        <Image source={require('../../assets/images/logo.png')} style={styles.logo} resizeMode="contain" />
+        <Image source={require('../../assets/images/napredak1.png')} style={styles.ikonaNapretka} resizeMode="contain" />
         <Text style={styles.headerIcon}>⚙️</Text>
       </View>
 
@@ -360,7 +378,6 @@ export default function NapredakScreen() {
 
       {odabraniProfil && <KarticeNapretka key={odabraniProfil.idIgraca} id={odabraniProfil.idIgraca} />}
 
-      <View style={styles.button}><Text style={styles.buttonText}>Detalji  {'>'}</Text></View>
     </ScrollView>
   );
 }
@@ -368,10 +385,10 @@ export default function NapredakScreen() {
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: '#B5EADF' },
   container: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 32 },
-  header: { height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  header: { height: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   headerButton: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 23, backgroundColor: '#FFF5B3' },
   headerIcon: { color: '#317E72', fontSize: 26, fontWeight: '700', lineHeight: 32, textAlign: 'center' },
-  logo: { width: 150, height: 44 },
+  ikonaNapretka: { position: 'absolute', left: '50%', marginLeft: -66, width: 132, height: 76, backgroundColor: 'transparent' },
   title: { alignSelf: 'center', overflow: 'hidden', marginTop: 10, marginBottom: 16, paddingHorizontal: 24, paddingVertical: 8, borderRadius: 24, backgroundColor: '#FFDAD0', color: '#80575A', fontFamily: 'Baloo2_700Bold', fontSize: 23 },
   profileRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18, minHeight: 94 },
   arrowButton: { width: 32, alignItems: 'center', justifyContent: 'center' },
@@ -415,11 +432,9 @@ const styles = StyleSheet.create({
   progressFill: { height: '100%', borderRadius: 5 },
   chevron: { color: '#A69BAC', fontSize: 25, marginLeft: 8 },
   detailStatsRow: { flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 17 },
-  detailCard: { flex: 1, minHeight: 112, borderRadius: 24, alignItems: 'center', justifyContent: 'center', padding: 8, borderWidth: 1, borderColor: '#FFFFFF' },
+  detailCard: { flex: 1, minWidth: 0, minHeight: 112, borderRadius: 24, alignItems: 'center', justifyContent: 'center', padding: 8, borderWidth: 1, borderColor: '#FFFFFF' },
   detailMark: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF99' },
   detailMarkText: { color: '#49627B', fontFamily: 'Baloo2_700Bold', fontSize: 13 },
   detailValue: { color: '#25665B', fontFamily: 'Baloo2_700Bold', fontSize: 18, marginTop: 4 },
   detailLabel: { color: '#476D65', fontFamily: 'Baloo2_400Regular', fontSize: 10, textAlign: 'center', marginTop: 3 },
-  button: { alignItems: 'center', justifyContent: 'center', minHeight: 56, borderRadius: 40, backgroundColor: '#9ADFCD', borderWidth: 1, borderColor: '#2B977A' },
-  buttonText: { color: '#F27C8D', fontFamily: 'Baloo2_700Bold', fontSize: 20 },
 });
