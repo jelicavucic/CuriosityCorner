@@ -6,11 +6,36 @@ import { apiUrl, mobilniApi, provjeriOdgovor } from '../mobilni-api';
 type Avatar = { id: number; naziv: string; putanjaSlike: string };
 type Profil = { idIgraca: string; ime: string; avatar: Avatar | null };
 
-// TODO: zamijeniti podacima sa API-ja
-const niz = { trenutni: 4, najduzi: 7 };
+function izracunajNiz(zavrsene: Rezultat[], danas = new Date()) {
+  // Kalendarske dane poredimo bez uticaja pomjeranja sata.
+  const dan = (godina: number, mjesec: number, datum: number) =>
+    Date.UTC(godina, mjesec - 1, datum) / 86400000;
+  const danasnji = dan(danas.getFullYear(), danas.getMonth() + 1, danas.getDate());
+  const dani = new Set<number>();
+  for (const rezultat of zavrsene) {
+    if (!rezultat.vrijemeZavrsetka) continue;
+    const [g, m, d] = rezultat.vrijemeZavrsetka.slice(0, 10).split('-').map(Number);
+    const datum = dan(g, m, d);
+    if (datum <= danasnji) dani.add(datum);
+  }
 
-type Statistika = { zavrsene: Set<number>; aktivnosti: number; igrice: number; nivoi: number };
-type Rezultat = { idAktivnosti: number; statusAktivnosti: string };
+  let prethodni = -Infinity;
+  let duzina = 0;
+  let najduzi = 0;
+  for (const datum of [...dani].sort((a, b) => a - b)) {
+    duzina = datum === prethodni + 1 ? duzina + 1 : 1;
+    najduzi = Math.max(najduzi, duzina);
+    prethodni = datum;
+  }
+  return { trenutni: prethodni >= danasnji - 1 ? duzina : 0, najduzi };
+}
+
+function brojDana(broj: number) {
+  return broj + (broj % 10 === 1 && broj % 100 !== 11 ? ' dan' : ' dana');
+}
+
+type Statistika = { niz: ReturnType<typeof izracunajNiz>; zavrsene: Set<number>; aktivnosti: number; igrice: number; nivoi: number };
+type Rezultat = { vrijemeZavrsetka: string | null; idAktivnosti: number; statusAktivnosti: string };
 type Napredak = { brojZavrsenihNivoa: number; nivoi: { idIgrice: number }[] };
 
 async function ucitajStatistiku(id: string, signal: AbortSignal): Promise<Statistika> {
@@ -31,6 +56,7 @@ async function ucitajStatistiku(id: string, signal: AbortSignal): Promise<Statis
   const zavrsene = rezultati.filter(r => r.statusAktivnosti === 'ZAVRSEN');
   const ids = new Set(zavrsene.map(r => r.idAktivnosti));
   return {
+    niz: izracunajNiz(zavrsene),
     zavrsene: ids,
     aktivnosti: ids.size,
     igrice: new Set(napredak.nivoi.map(n => n.idIgrice)).size,
@@ -64,6 +90,7 @@ function KarticeNapretka({ id }: { id: string }) {
   );
   if (!podaci) return <ActivityIndicator accessibilityLabel="Učitavam statistiku" color="#238A7B" />;
 
+  const niz = podaci.niz;
   const zbirneStatistike = [
     { broj: podaci.aktivnosti, naziv: 'Završene aktivnosti', ikona: '✅', boja: '#E5F5E7' },
     { broj: podaci.igrice, naziv: 'Igrica', ikona: '🎮', boja: '#EEE8FA' },
@@ -71,6 +98,19 @@ function KarticeNapretka({ id }: { id: string }) {
   ];
   return (
     <>
+      <View style={styles.streakCard}>
+        <View style={styles.streakMark}><Text style={styles.streakMarkText}>🔥</Text></View>
+        <View style={styles.streakCopy}>
+          <Text style={styles.streakTitle}>{niz.trenutni ? brojDana(niz.trenutni) + ' zaredom!' : 'Započni niz danas!'}</Text>
+          <Text style={styles.muted}>Svaki dan učimo nešto novo.</Text>
+        </View>
+        <View style={styles.trophy}>
+          <Text style={styles.trophyMark}>🏆</Text>
+          <Text style={styles.trophyLabel}>Najduži niz</Text>
+          <Text style={styles.trophyValue}>{brojDana(niz.najduzi)}</Text>
+        </View>
+      </View>
+
       <View style={styles.summaryRow}>
         {zbirneStatistike.map((stat) => (
           <View key={stat.naziv} style={[styles.summaryCard, { backgroundColor: stat.boja }]}>
@@ -284,19 +324,6 @@ export default function NapredakScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Sljedeći profil" onPress={() => pomjeriIzbor(1)} style={styles.arrowButton}>
           <Text style={styles.arrow}>›</Text>
         </Pressable>
-      </View>
-
-      <View style={styles.streakCard}>
-        <View style={styles.streakMark}><Text style={styles.streakMarkText}>🔥</Text></View>
-        <View style={styles.streakCopy}>
-          <Text style={styles.streakTitle}>{niz.trenutni} dana zaredom!</Text>
-          <Text style={styles.muted}>Svaki dan učimo nešto novo.</Text>
-        </View>
-        <View style={styles.trophy}>
-          <Text style={styles.trophyMark}>🏆</Text>
-          <Text style={styles.trophyLabel}>Najduži niz</Text>
-          <Text style={styles.trophyValue}>{niz.najduzi} dana</Text>
-        </View>
       </View>
 
       {odabraniProfil && <KarticeNapretka key={odabraniProfil.idIgraca} id={odabraniProfil.idIgraca} />}
