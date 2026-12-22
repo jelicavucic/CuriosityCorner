@@ -9,7 +9,7 @@ type Profil = { idIgraca: string; ime: string; avatar: Avatar | null };
 // TODO: zamijeniti podacima sa API-ja
 const niz = { trenutni: 4, najduzi: 7 };
 
-type Statistika = { aktivnosti: number; igrice: number; nivoi: number };
+type Statistika = { zavrsene: Set<number>; aktivnosti: number; igrice: number; nivoi: number };
 type Rezultat = { idAktivnosti: number; statusAktivnosti: string };
 type Napredak = { brojZavrsenihNivoa: number; nivoi: { idIgrice: number }[] };
 
@@ -29,8 +29,10 @@ async function ucitajStatistiku(id: string, signal: AbortSignal): Promise<Statis
     throw new Error('Neispravan odgovor za statistiku.');
   }
   const zavrsene = rezultati.filter(r => r.statusAktivnosti === 'ZAVRSEN');
+  const ids = new Set(zavrsene.map(r => r.idAktivnosti));
   return {
-    aktivnosti: new Set(zavrsene.map(r => r.idAktivnosti)).size,
+    zavrsene: ids,
+    aktivnosti: ids.size,
     igrice: new Set(napredak.nivoi.map(n => n.idIgrice)).size,
     nivoi: napredak.brojZavrsenihNivoa,
   };
@@ -68,27 +70,126 @@ function KarticeNapretka({ id }: { id: string }) {
     { broj: podaci.nivoi, naziv: 'Završeni nivoi', ikona: '🏅', boja: '#FFF2CC' },
   ];
   return (
-    <View style={styles.summaryRow}>
-      {zbirneStatistike.map((stat) => (
-        <View key={stat.naziv} style={[styles.summaryCard, { backgroundColor: stat.boja }]}>
-          <View style={styles.summaryMark}><Text style={styles.summaryMarkText}>{stat.ikona}</Text></View>
-          <Text style={styles.summaryNumber}>{stat.broj}</Text>
-          <Text style={styles.summaryLabel}>{stat.naziv}</Text>
-        </View>
-      ))}
-    </View>
+    <>
+      <View style={styles.summaryRow}>
+        {zbirneStatistike.map((stat) => (
+          <View key={stat.naziv} style={[styles.summaryCard, { backgroundColor: stat.boja }]}>
+            <View style={styles.summaryMark}><Text style={styles.summaryMarkText}>{stat.ikona}</Text></View>
+            <Text style={styles.summaryNumber}>{stat.broj}</Text>
+            <Text style={styles.summaryLabel}>{stat.naziv}</Text>
+          </View>
+        ))}
+      </View>
+      <NapredakKategorija zavrsene={podaci.zavrsene} />
+    </>
   );
 }
 
+type Kategorija = { id: number; naziv: string; idNadkategorije: number | null };
+type Katalog = {
+  kategorije: Kategorija[];
+  igrice: { id: number; idKategorije: number; status: string }[];
+  nivoi: { id: number; idIgrice: number }[];
+  aktivnosti: { id: number; idNivoa: number }[];
+};
 
-// TODO: zamijeniti podacima sa API-ja
-const kategorije = [
-  { naziv: 'Matematika', ikona: require('../../assets/images/matematika.png'), gotovo: 6, ukupno: 10, boja: '#F08AB5' },
-  { naziv: 'Svijet oko nas', ikona: require('../../assets/images/svijetOkoNas.png'), gotovo: 4, ukupno: 8, boja: '#71C99A' },
-  { naziv: 'Logika', ikona: require('../../assets/images/logika.png'), gotovo: 3, ukupno: 6, boja: '#9C83DF' },
-  { naziv: 'Bajke', ikona: require('../../assets/images/bajke.png'), gotovo: 7, ukupno: 10, boja: '#F2B957' },
-  { naziv: 'ABC', ikona: require('../../assets/images/abc.png'), gotovo: 4, ukupno: 10, boja: '#62B9D8' },
+function grupisi(katalog: Katalog) {
+  const poId = new Map(katalog.kategorije.map(k => [k.id, k]));
+  const grupe = katalog.kategorije.filter(k => k.idNadkategorije == null)
+    .map(k => ({ ...k, ids: new Set<number>() }));
+  const poKategoriji = new Map(grupe.map(g => [g.id, g.ids]));
+  const poIgri = new Map<number, Set<number>>();
+  for (const igra of katalog.igrice) {
+    if (igra.status !== 'AKTIVNA') continue;
+    let k = poId.get(igra.idKategorije);
+    const posjecene = new Set<number>();
+    while (k && k.idNadkategorije != null && !posjecene.has(k.id)) {
+      posjecene.add(k.id);
+      k = poId.get(k.idNadkategorije);
+    }
+    const ids = k && poKategoriji.get(k.id);
+    if (ids) poIgri.set(igra.id, ids);
+  }
+  const poNivou = new Map(katalog.nivoi.map(n => [n.id, poIgri.get(n.idIgrice)]));
+  for (const aktivnost of katalog.aktivnosti) {
+    poNivou.get(aktivnost.idNivoa)?.add(aktivnost.id);
+  }
+  return grupe;
+}
+
+function prebroj(ids: Set<number>, zavrsene: Set<number>) {
+  return { ukupno: ids.size, gotovo: [...ids].filter(id => zavrsene.has(id)).length };
+}
+
+const izgled = [
+  { naziv: 'Matematika', ikona: require('../../assets/images/matematika.png'), boja: '#F08AB5' },
+  { naziv: 'Svijet oko nas', ikona: require('../../assets/images/svijetOkoNas.png'), boja: '#71C99A' },
+  { naziv: 'Logika', ikona: require('../../assets/images/logika.png'), boja: '#9C83DF' },
+  { naziv: 'Bajke', ikona: require('../../assets/images/bajke.png'), boja: '#F2B957' },
+  { naziv: 'ABC', ikona: require('../../assets/images/abc.png'), boja: '#62B9D8' },
 ];
+
+function NapredakKategorija({ zavrsene }: { zavrsene: Set<number> }) {
+  const [grupe, setGrupe] = useState<ReturnType<typeof grupisi> | null>(null);
+  const [greska, setGreska] = useState(false);
+  const [pokusaj, setPokusaj] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    async function lista(ruta: string) {
+      const odgovor = await mobilniApi('/api/' + ruta, { signal });
+      await provjeriOdgovor(odgovor, 'Katalog nije dostupan.');
+      const podaci = await odgovor.json();
+      if (!Array.isArray(podaci)) throw new Error('Neispravan katalog.');
+      return podaci;
+    }
+    void Promise.all([lista('kategorije'), lista('igrice'), lista('nivoi'), lista('aktivnosti')])
+      .then(([kategorije, igrice, nivoi, aktivnosti]) => {
+        if (!signal.aborted) setGrupe(grupisi({ kategorije, igrice, nivoi, aktivnosti }));
+      })
+      .catch(() => { if (!signal.aborted) setGreska(true); });
+    return () => controller.abort();
+  }, [pokusaj]);
+
+  if (greska) return (
+    <Pressable accessibilityRole="button" onPress={() => { setGreska(false); setPokusaj(p => p + 1); }}>
+      <Text style={styles.profileMessageText}>Kategorije nisu učitane. Pokušaj ponovo</Text>
+    </Pressable>
+  );
+  if (!grupe) return <ActivityIndicator accessibilityLabel="Učitavam kategorije" color="#238A7B" />;
+  if (!grupe.length) return <Text style={styles.muted}>Nema dostupnih kategorija.</Text>;
+  const kategorije = grupe.map(g => {
+    const stil = izgled.find(i => i.naziv === g.naziv);
+    return { id: g.id, naziv: g.naziv, ikona: stil?.ikona ?? require('../../assets/images/logo.png'),
+      boja: stil?.boja ?? '#238A7B', ...prebroj(g.ids, zavrsene) };
+  });
+  return (
+    <>
+      <Text style={styles.sectionTitle}>Napredak po kategorijama</Text>
+      {kategorije.map((item) => {
+        const procenat = item.ukupno ? Math.round(100 * item.gotovo / item.ukupno) : 0;
+        return (
+          <View key={item.id} style={styles.categoryCard}>
+            <Image source={item.ikona} style={styles.categoryEmoji} resizeMode="contain" />
+            <View style={styles.categoryContent}>
+              <View style={styles.categoryTop}>
+                <View>
+                  <Text style={styles.categoryName}>{item.naziv}</Text>
+                  <Text style={styles.muted}>{item.ukupno ? item.gotovo + ' od ' + item.ukupno + ' aktivnosti' : 'Nema dostupnih aktivnosti'}</Text>
+                </View>
+                <Text style={styles.percent}>{item.ukupno ? procenat + '%' : '—'}</Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${procenat}%`, backgroundColor: item.boja }]} />
+              </View>
+            </View>
+            <Text style={styles.chevron}>{'>'}</Text>
+          </View>
+        );
+      })}
+    </>
+  );
+}
 
 // TODO: zamijeniti podacima sa API-ja
 const dodatneStatistike = [
@@ -199,29 +300,6 @@ export default function NapredakScreen() {
       </View>
 
       {odabraniProfil && <KarticeNapretka key={odabraniProfil.idIgraca} id={odabraniProfil.idIgraca} />}
-
-      <Text style={styles.sectionTitle}>Napredak po kategorijama</Text>
-      {kategorije.map((item) => {
-        const procenat = Math.round((item.gotovo / item.ukupno) * 100);
-        return (
-          <View key={item.naziv} style={styles.categoryCard}>
-            <Image source={item.ikona} style={styles.categoryEmoji} resizeMode="contain" />
-            <View style={styles.categoryContent}>
-              <View style={styles.categoryTop}>
-                <View>
-                  <Text style={styles.categoryName}>{item.naziv}</Text>
-                  <Text style={styles.muted}>{item.gotovo} od {item.ukupno} aktivnosti</Text>
-                </View>
-                <Text style={styles.percent}>{procenat}%</Text>
-              </View>
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${procenat}%`, backgroundColor: item.boja }]} />
-              </View>
-            </View>
-            <Text style={styles.chevron}>{'>'}</Text>
-          </View>
-        );
-      })}
 
       <View style={styles.detailStatsRow}>
         {dodatneStatistike.map((stat) => (
