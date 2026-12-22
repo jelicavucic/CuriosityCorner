@@ -1,3 +1,4 @@
+import PostavkeNaloga from './PostavkeNaloga';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -339,7 +340,7 @@ export default function NapredakScreen() {
           <Text style={styles.headerIcon}>←</Text>
         </Pressable>
         <Image source={require('../../assets/images/napredak1.png')} style={styles.ikonaNapretka} resizeMode="contain" />
-        <Text style={styles.headerIcon}>⚙️</Text>
+        <PostavkeNaloga />
       </View>
 
       <Text style={styles.title}>{odabraniProfil ? `Napredak: ${odabraniProfil.ime}` : 'Napredak'}</Text>
