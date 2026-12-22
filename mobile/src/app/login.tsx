@@ -407,9 +407,15 @@ export default function LoginScreen() {
           })}
         </View>
 
-        <TouchableOpacity style={styles.createButton} onPress={dodajProfil}>
-          <Text style={styles.createButtonText}>Kreiraj novi profil</Text>
-        </TouchableOpacity>
+        <View style={styles.profileActions}>
+          <TouchableOpacity style={styles.createButton} onPress={dodajProfil}>
+            <Text style={styles.createButtonText}>Kreiraj novi profil</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.parentReviewButton} accessibilityRole="button" accessibilityLabel="Napredak" onPress={() => router.push('/roditeljski-kutak')}>
+            <Image source={require('../../assets/images/napredak1.png')} style={styles.parentReviewIcon} resizeMode="contain" />
+            <Text style={styles.parentReviewText}>Napredak</Text>
+          </TouchableOpacity>
+        </View>
         </>}
       </View>
 
@@ -626,12 +632,21 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
+  profileActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 70,
+  },
+
   createButton: {
+    flex: 1,
+    height: 56,
     backgroundColor: '#C2EFEC',
-    paddingVertical: 16,
+    paddingHorizontal: 8,
     borderRadius: 30,
     alignItems: 'center',
-    marginTop: 70,
+    justifyContent: 'center',
   },
 
   createButtonText: {
@@ -641,6 +656,26 @@ const styles = StyleSheet.create({
     textShadowColor: '#b93148',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 2,
+  },
+
+  parentReviewButton: {
+    flex: 1,
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    borderRadius: 24,
+    backgroundColor: '#D9A8F2',
+  },
+
+  parentReviewIcon: { width: 38, height: 38 },
+
+  parentReviewText: {
+    color: '#49627B',
+    fontFamily: 'Baloo2_700Bold',
+    fontSize: 16,
   },
 
   bearStyle: {

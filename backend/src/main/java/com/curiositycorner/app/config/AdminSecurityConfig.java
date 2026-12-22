@@ -53,10 +53,13 @@ public class AdminSecurityConfig {
                 putanje.matcher("/api/igraci"),
                 putanje.matcher("/api/igraci/{id}/avatar"),
                 putanje.matcher("/api/auth/logout"),
+                putanje.matcher("/api/auth/roditeljski-kutak"),
+                putanje.matcher("/api/auth/roditeljski-kutak/lozinka"),
                 putanje.matcher("/api/auth/session"),
                 putanje.matcher("/api/pokusaji-igre/**"),
                 putanje.matcher("/api/pokusaji-aktivnosti/**"),
                 putanje.matcher("/api/igraci/{id}/napredak"),
+                putanje.matcher("/api/igraci/{id}/bodovi-igrica"),
                 putanje.matcher("/api/igraci/{id}/rezultati-aktivnosti"),
                 putanje.matcher("/api/igraci/{id}/pokusaji-igre"));
         return http

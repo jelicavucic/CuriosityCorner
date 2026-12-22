@@ -23,6 +23,10 @@ export async function odaberiLokalniProfil(idIgraca: string, ime: string, grupaU
   await AsyncStorage.setItem(AKTIVNI_PROFIL, JSON.stringify(profil));
 }
 
+export async function ukloniAktivniProfil() {
+  await AsyncStorage.removeItem(AKTIVNI_PROFIL);
+}
+
 export async function dohvatiLokalniProfil(): Promise<LokalniProfil | null> {
   const vrijednost = await AsyncStorage.getItem(AKTIVNI_PROFIL);
   if (!vrijednost) return null;

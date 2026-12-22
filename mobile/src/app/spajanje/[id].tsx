@@ -56,6 +56,7 @@ export default function SpajanjeScreen() {
   const [izabraniLijevi, setIzabraniLijevi] = useState<number | null>(null);
   const [izabraniDesni, setIzabraniDesni] = useState<number | null>(null);
   const [spojeni, setSpojeni] = useState<Veza[]>([]);
+  const [pogresanPar, setPogresanPar] = useState<OdabraniPar | null>(null);
   const [provjeraUToku, setProvjeraUToku] = useState(false);
   const [povratnaInfo, setPovratnaInfo] = useState<string | null>(null);
   const [greskaPoteza, setGreskaPoteza] = useState<string | null>(null);
@@ -83,6 +84,7 @@ export default function SpajanjeScreen() {
       );
       setRaspored(podaci);
       setSadrzaji(Object.fromEntries(zapisi.map((zapis) => [zapis.id, zapis])));
+      setPogresanPar(null);
       if (serverski) {
         if (!idPokusaja || !/^\d+$/.test(idPokusaja)) throw new Error('Pokušaj nije ispravan.');
         const stanje = await stanjePoteza(idPokusaja);
@@ -143,6 +145,7 @@ export default function SpajanjeScreen() {
         },
       );
       if (rezultat.tacan) {
+        setPogresanPar(null);
         setSpojeni((trenutni) => [...trenutni, {
           ...par,
           boja: bojaZaLijevi(par.lijeviId),
@@ -153,6 +156,10 @@ export default function SpajanjeScreen() {
 
       } else {
         setGreske(broj => broj + 1);
+        setPogresanPar(par);
+        setTimeout(() => setPogresanPar((trenutni) =>
+          trenutni?.lijeviId === par.lijeviId && trenutni.desniId === par.desniId ? null : trenutni
+        ), 900);
         setIzabraniLijevi(null);
         setIzabraniDesni(null);
         setPovratnaInfo('Ovaj par se ne poklapa. Pokušajte ponovo.');
@@ -188,6 +195,7 @@ export default function SpajanjeScreen() {
     const veza = spojeni.find((stavka) => stavka.lijeviId === id);
     if (veza) return ukloniVezu(veza);
     setPovratnaInfo(null);
+    setPogresanPar(null);
     setIzabraniLijevi((trenutni) => trenutni === id ? null : id);
   };
 
@@ -196,6 +204,7 @@ export default function SpajanjeScreen() {
     const veza = spojeni.find((stavka) => stavka.desniId === id);
     if (veza) return ukloniVezu(veza);
     setPovratnaInfo(null);
+    setPogresanPar(null);
     setIzabraniDesni((trenutni) => trenutni === id ? null : id);
   };
 
@@ -221,7 +230,8 @@ export default function SpajanjeScreen() {
       <TouchableOpacity
         key={`${strana}-${id}`}
         style={[styles.tile, odabran && styles.tileSelected, veza && styles.tileMatched,
-          boja ? { borderColor: boja } : null]}
+          boja ? { borderColor: boja } : null,
+          pogresanPar && (strana === 'lijevo' ? pogresanPar.lijeviId === id : pogresanPar.desniId === id) && styles.tileIncorrect]}
         onPress={onPress}
         disabled={provjeraUToku || Boolean(greskaPoteza)}
         accessibilityRole="button"
@@ -324,6 +334,10 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: '#FCD0C5',
     borderRadius: 18,
+  },
+  tileIncorrect: {
+    borderColor: '#E53935',
+    backgroundColor: '#FFE4E1',
   },
   tileSelected: {
     backgroundColor: '#FFF6B0',
