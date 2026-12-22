@@ -21,6 +21,7 @@ export default function TokNivoa() {
   const [radi, setRadi] = useState(false);
   const uToku = useRef(false);
   const posljednjaOtvorena = useRef<number | null>(null);
+  const automatskiZavrsava = useRef(false);
 
   const osvjezi = useCallback(async () => {
     if (!Number.isSafeInteger(id) || id <= 0) { setGreska('Nivo nije moguće otvoriti.'); setUcitava(false); return; }
@@ -78,6 +79,16 @@ export default function TokNivoa() {
     } catch (e) { setGreska(e instanceof Error ? e.message : 'Nivo nije moguće zatvoriti.'); }
     finally { uToku.current = false; setRadi(false); }
   };
+
+  // Kada su sve odabrane aktivnosti završene, nivo se završava bez dodatnog klika.
+  // Ako dijete ranije pritisne "Izađi iz nivoa", ostaje postojeći tok prekida i
+  // prikazuje se isti ekran sa dotad osvojenim bodovima.
+  useEffect(() => {
+    if (ucitava || !!greska || !pokusaj || pokusaj.status !== 'U_TOKU' || izbor.length === 0) return;
+    if (zavrseni.size !== izbor.length || automatskiZavrsava.current) return;
+    automatskiZavrsava.current = true;
+    void zatvori(false);
+  }, [ucitava, greska, pokusaj, izbor.length, zavrseni.size]);
 
   if (ucitava) return <PozadinaIgre><View style={styles.center}><ActivityIndicator color="#238a7b" /><Text style={styles.text}>Učitavamo nivo...</Text></View></PozadinaIgre>;
   return <PozadinaIgre><ScrollView contentContainerStyle={styles.page}>

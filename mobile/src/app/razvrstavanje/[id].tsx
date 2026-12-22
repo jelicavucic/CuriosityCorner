@@ -65,6 +65,8 @@ function DraggableStavka({ id, disabled, width, minHeight, children, onDragStart
   const [prevlaciSe, setPrevlaciSe] = useState(false);
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponderCapture: (_event, gesture) => !disabled
+      && Math.abs(gesture.dx) + Math.abs(gesture.dy) > 7,
     onMoveShouldSetPanResponder: (_event, gesture) => !disabled
       && Math.abs(gesture.dx) + Math.abs(gesture.dy) > 7,
     onPanResponderGrant: () => {
@@ -88,6 +90,8 @@ function DraggableStavka({ id, disabled, width, minHeight, children, onDragStart
         }
       });
     },
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
     onPanResponderTerminate: () => {
       setPrevlaciSe(false);
       onDragCancel();
@@ -412,7 +416,7 @@ const styles = StyleSheet.create({
   boardArea: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingBottom: 8 },
   board: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 760, gap: 8 },
   footer: { alignItems: 'center', alignSelf: 'stretch', paddingTop: 4 },
-  itemTile: { alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 14 },
+  itemTile: { alignItems: 'center', justifyContent: 'center', padding: 6, backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 14, ...(Platform.OS === 'web' ? { touchAction: 'none' as const } : {}) },
   itemTileDragging: { zIndex: 10, elevation: 8, borderColor: '#7048E8', backgroundColor: '#FFF6B0', shadowColor: '#263B35', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 5 } },
   groupTile: { minWidth: 0, minHeight: 142, padding: 8, backgroundColor: '#F7FFF6', borderWidth: 3, borderColor: '#4B8E72', borderRadius: 16, gap: 6 },
   groupTileHovered: { borderColor: '#7048E8', backgroundColor: '#F1ECFF' },

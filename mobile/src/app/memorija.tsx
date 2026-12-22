@@ -239,7 +239,7 @@ export default function MemorijaScreen() {
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Nazad" onPress={() => router.canGoBack() ? router.back() : router.replace('/categories')} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
         <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>Memorija</Text>
-        <View style={styles.clock} accessibilityLabel={`Vrijeme igre ${prikaziVrijeme(vrijeme.sekunde)}`}><Text style={styles.clockText}>⏱ {prikaziVrijeme(vrijeme.sekunde)}</Text></View>
+        <View style={styles.clock} accessibilityLabel={`Vrijeme igre ${prikaziVrijeme(vrijeme.sekunde)}`}><Text style={styles.clockIcon}>⏱</Text><Text style={styles.clockText}>{prikaziVrijeme(vrijeme.sekunde)}</Text></View>
       </View>
       {ucitavanje ? <View style={styles.center}><ActivityIndicator size="large" color="#238a7b" /><Text style={styles.message}>Učitavamo kartice i slike...</Text></View> :
         greska ? <View style={styles.center}><Text style={styles.message}>{greska}</Text><Pressable accessibilityRole="button" onPress={() => void ucitaj()} style={styles.retry}><Text style={styles.message}>Pokušaj ponovo</Text></Pressable></View> :
@@ -282,12 +282,13 @@ export default function MemorijaScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, paddingTop: 56, paddingHorizontal: 20 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  header: { position: 'relative', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 58 },
   back: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5B3', alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 36, lineHeight: 40, color: '#317e72' },
-  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 32, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#285F56' },
-  clock: { minWidth: 76, paddingHorizontal: 7, paddingVertical: 8, borderRadius: 20, backgroundColor: '#FFF3AE', alignItems: 'center' },
-  clockText: { fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#80575A' },
+  title: { position: 'absolute', left: 64, right: 64, textAlign: 'center', overflow: 'hidden', backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 32, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#285F56' },
+  clock: { width: 56, minHeight: 48, paddingHorizontal: 2, paddingVertical: 3, borderRadius: 17, backgroundColor: '#FFF3AE', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  clockIcon: { fontSize: 16, lineHeight: 18, color: '#80575A' },
+  clockText: { marginTop: 2, fontFamily: 'Baloo2_700Bold', fontSize: 14, lineHeight: 16, color: '#80575A' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
   content: { alignItems: 'center', paddingTop: 16, paddingBottom: 28 },
   info: { alignItems: 'center', width: '100%', marginBottom: 10 },
