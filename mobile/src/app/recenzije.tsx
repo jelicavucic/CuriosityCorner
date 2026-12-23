@@ -1,3 +1,4 @@
+import RoditeljskiPristup from '@/components/RoditeljskiPristup';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -7,7 +8,11 @@ import { ErrorState, LoadingState } from '@/components/ui/async-state';
 
 type Igrica = { id: number; naziv: string; opis: string | null; status: string };
 
-export default function RecenzijeScreen() {
+export default function RecenzijeRoute() {
+  return <RoditeljskiPristup><RecenzijeScreen /></RoditeljskiPristup>;
+}
+
+function RecenzijeScreen() {
   const router = useRouter();
   const [igrice, setIgrice] = useState<Igrica[]>([]);
   const [odabranaIgrica, setOdabranaIgrica] = useState<number | null>(null);
