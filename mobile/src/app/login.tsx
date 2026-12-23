@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File, Paths } from 'expo-file-system';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { odaberiLokalniProfil } from '../lib/lokalni-rezultati';
 import { apiUrl, mobilniApi, provjeriOdgovor } from '../mobilni-api';
@@ -284,27 +284,28 @@ export default function LoginScreen() {
     }
   };
 
-  const { width } = useWindowDimensions();
-  const actionFontSize = Math.min(17, Math.max(12, (width - 120) / 17));
+  const { width, height } = useWindowDimensions();
+  const scale = Math.min(1, (width - 60) / 330, Math.max(0.75, (height - 340) / PENTAGON_SIZE));
+  const compact = height < 720;
   const profilZaBrisanje = brisanjeIndex === null ? null : profiles[brisanjeIndex];
 
   return (
-    <View style={styles.container}>
-      <TouchableOpacity style={styles.backButton} onPress={() => router.canGoBack() ? router.back() : router.replace('/')}>
+    <View style={[styles.container, prijavljen && styles.profileScreen]}>
+      <TouchableOpacity style={[styles.backButton, prijavljen && styles.profileBack]} onPress={() => router.canGoBack() ? router.back() : router.replace('/')}>
         <Image source={require('../../assets/images/back.png')} style={styles.backIcon} resizeMode="contain" />
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.menuButton} onPress={() => router.push('/')}>
+      <TouchableOpacity style={[styles.menuButton, prijavljen && styles.profileMenu]} onPress={() => router.push('/')}>
         <Image source={require('../../assets/images/menu.png')} style={styles.menuIcon} resizeMode="contain" />
       </TouchableOpacity>
 
-      <Image source={require('@/assets/images/bear.png')} style={styles.bearStyle} resizeMode="contain" />
+      <Image source={require('@/assets/images/bear.png')} pointerEvents="none" style={[styles.bearStyle, prijavljen && styles.profileBear]} resizeMode="contain" />
 
       {prijavljen && <TouchableOpacity style={styles.addButton} onPress={dodajProfil}>
         <Image source={require('../../assets/images/add.png')} style={styles.addIcon} resizeMode="contain" />
       </TouchableOpacity>}
 
-      <View style={styles.card}>
+      <View style={[styles.card, prijavljen && styles.profileCard]}>
         {profilesError && <Text style={styles.avatarMessage}>{profilesError}</Text>}
         {!profilesReady ? <ActivityIndicator /> : !prijavljen ? (
           <View style={styles.formaPrijave}>
@@ -321,8 +322,12 @@ export default function LoginScreen() {
               <Text style={styles.avatarMessage}>Registruj nalog ili potvrdi e-mail</Text>
             </TouchableOpacity>
           </View>
-        ) : <>
-        <View style={styles.pentagonContainer}>
+        ) : (
+        <ScrollView contentContainerStyle={styles.profileContent}>
+        <View style={[styles.pentagonContainer, {
+          transform: [{ scale }],
+          marginVertical: (scale - 1) * PENTAGON_SIZE / 2,
+        }]}>
 
           {/* Linije koje povezuju krugove u oblik petougla */}
           <Svg
@@ -409,15 +414,15 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.profileActions}>
-          <TouchableOpacity style={[styles.createButton, styles.profileCreateButton]} onPress={dodajProfil}>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.createButtonText, { fontSize: actionFontSize }]}>Kreiraj novi profil</Text>
+          <TouchableOpacity style={[styles.createButton, styles.profileCreateButton, compact && styles.compactAction]} onPress={dodajProfil}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.createButtonText}>Kreiraj novi profil</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.parentReviewButton} accessibilityRole="button" accessibilityLabel="Napredak" onPress={() => router.push('/roditeljski-kutak')}>
+          <TouchableOpacity style={[styles.parentReviewButton, compact && styles.compactAction]} accessibilityRole="button" accessibilityLabel="Napredak" onPress={() => router.push('/roditeljski-kutak')}>
             <Image source={require('../../assets/images/napredak1.png')} style={styles.parentReviewIcon} resizeMode="contain" />
-            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.parentReviewText, { fontSize: actionFontSize }]}>Napredak</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.parentReviewText}>Napredak</Text>
           </TouchableOpacity>
         </View>
-        </>}
+        </ScrollView>)}
       </View>
 
       <Modal
@@ -545,8 +550,11 @@ const styles = StyleSheet.create({
   },
 
   addButton: {
-    top: 215,
-    right: -40,
+    position: 'absolute',
+    top: 60,
+    alignSelf: 'center',
+    width: 60,
+    height: 70,
     zIndex: 100,
   },
 
@@ -568,7 +576,7 @@ const styles = StyleSheet.create({
   },
 
   pentagonContainer: {
-    marginTop:-60,
+
     width: PENTAGON_SIZE,
     height: PENTAGON_SIZE,
     alignSelf: 'center',
@@ -633,18 +641,26 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  profileActions: {
-    flexDirection: 'row',
+  profileBack: { alignSelf: 'flex-end', right: 0, width: 100 },
+  profileMenu: { width: 150, right: 32 },
+  profileScreen: { paddingHorizontal: 12, paddingBottom: 16 },
+  profileCard: { padding: 0, marginBottom: 0, marginTop: -50 },
+  profileContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
     alignItems: 'center',
-    marginHorizontal: -14,
-    gap: 6,
-    marginTop: 70,
+    paddingTop: 36,
+    paddingBottom: 20,
   },
-
-  profileCreateButton: {
-    flex: 1.25,
-    paddingHorizontal: 4,
+  profileBear: { position: 'absolute', left: 8, bottom: 0, width: 48, height: 48 },
+  profileActions: {
+    width: '88%',
+    maxWidth: 300,
+    gap: 10,
+    marginTop: 24,
   },
+  profileCreateButton: { flex: 0 },
+  compactAction: { height: 48 },
 
   createButton: {
     flex: 1,
@@ -666,7 +682,6 @@ const styles = StyleSheet.create({
   },
 
   parentReviewButton: {
-    flex: 1,
     height: 56,
     flexDirection: 'row',
     alignItems: 'center',
@@ -680,6 +695,7 @@ const styles = StyleSheet.create({
   parentReviewIcon: { width: 26, height: 26 },
 
   parentReviewText: {
+    fontSize: 18,
     flexShrink: 1,
     color: '#49627B',
     fontFamily: 'Baloo2_700Bold',

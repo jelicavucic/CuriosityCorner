@@ -51,7 +51,7 @@ function KarticaOdgovora({ sadrzaj, odabran, rezultat, disabled, onPress, visina
       onPress={onPress}
       onPressIn={() => pritisni(4)}
       onPressOut={() => pritisni(0)}
-      style={[styles.base, odabran && styles.selectedBase, rezultat && (rezultat.tacan ? styles.green : styles.red)]}
+      style={styles.base}
     >
       <Animated.View style={[
         styles.answer,
@@ -189,8 +189,9 @@ export default function PitanjeScreen() {
     <View style={[styles.screen, {
       paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right,
     }]}>
-      {serverski && <View style={styles.back}><NazadNaNivo disabled={provjeraUToku} /></View>}
       <ScrollView contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 14 }]}>
+        {serverski && <NazadNaNivo disabled={provjeraUToku} />}
+        <Text style={styles.heading}>Odgovori na pitanje</Text>
         <View style={styles.game}>
           <View style={[styles.question, { paddingVertical: uri ? 16 : 26 }]}>
             {tekst && <Text style={[styles.title, { fontSize: kompaktno ? 25 : 30 }]}>{tekst}</Text>}
@@ -209,7 +210,7 @@ export default function PitanjeScreen() {
                   odabran={odabran}
                   rezultat={odabran ? rezultat : null}
                   disabled={disabled}
-                  visina={Math.max(visinaKartice, kompaktno ? 74 : Math.min(118, prostor * 0.12))}
+                  visina={Math.max(visinaKartice, 96)}
                   izmjeri={h => setVisinaKartice(prethodna => Math.max(prethodna, h))}
                   onPress={() => {
                     if (disabled) return;
@@ -247,8 +248,12 @@ const shadow = {
 };
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#A5E6DF' },
-  back: { alignSelf: 'flex-end', marginRight: 16 },
-  container: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10 },
+  heading: {
+    alignSelf: 'center', color: '#285F56', fontFamily: 'Baloo2_700Bold', fontSize: 30,
+    textAlign: 'center', backgroundColor: '#F2F58C', borderColor: '#EBAE75', borderWidth: 2,
+    borderRadius: 32, paddingHorizontal: 28, paddingVertical: 4, marginBottom: 16,
+  },
+  container: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 16, paddingTop: 10 },
   game: { width: '100%', maxWidth: 600, gap: 12 },
   question: {
     ...shadow, paddingHorizontal: 16, gap: 10, marginBottom: 8, borderRadius: 30,
@@ -256,20 +261,17 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: 'Baloo2_700Bold', color: '#C33472', textAlign: 'center' },
   answers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
-  base: { ...shadow, width: '48%', paddingBottom: 5, borderRadius: 22, backgroundColor: '#57BAB6' },
-  selectedBase: { backgroundColor: '#CB4982' },
-  green: { backgroundColor: '#28945E' },
-  red: { backgroundColor: '#D55054' },
+  base: { width: '48%' },
   answer: {
-    justifyContent: 'center', borderRadius: 22, borderWidth: 3,
-    backgroundColor: '#DCFCF9', borderColor: '#EEFFFD',
+    justifyContent: 'center', borderRadius: 18, borderWidth: 3,
+    backgroundColor: '#F2F58C', borderColor: '#FCD0C5',
   },
-  selected: { backgroundColor: '#FFF0F7', borderColor: '#E75A96' },
-  correct: { backgroundColor: '#C3F5CE', borderColor: '#28945E' },
-  incorrect: { backgroundColor: '#FFDEDD', borderColor: '#D55054' },
-  content: { alignItems: 'center', paddingHorizontal: 12, paddingVertical: 14, gap: 4 },
-  answerImage: { width: '100%', height: 72 },
-  answerText: { fontFamily: 'Baloo2_700Bold', fontSize: 24, textAlign: 'center', color: '#BD306D' },
+  selected: { backgroundColor: '#FFF6B0' },
+  correct: { backgroundColor: '#D8F5E8', borderColor: '#28945E' },
+  incorrect: { backgroundColor: '#FFE4E1', borderColor: '#E53935' },
+  content: { alignItems: 'center', paddingHorizontal: 12, paddingVertical: 12, gap: 4 },
+  answerImage: { width: '100%', height: 68 },
+  answerText: { fontFamily: 'Baloo2_700Bold', fontSize: 17, textAlign: 'center', color: '#472C50' },
   mark: { position: 'absolute', right: 6, top: 0, fontSize: 18, fontWeight: 'bold' },
   submitArea: { alignSelf: 'center', marginTop: 4 },
   submit: { paddingHorizontal: 30, paddingVertical: 8, borderRadius: 24, backgroundColor: '#C33472', borderBottomWidth: 4, borderBottomColor: '#982658' },
