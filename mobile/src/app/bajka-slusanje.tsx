@@ -2,7 +2,7 @@ import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-au
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, AppState, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text,
+  ActivityIndicator, AppState, type GestureResponderEvent, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text,
   TouchableOpacity, View,
 } from 'react-native';
 
@@ -96,6 +96,7 @@ function Slusalica({ uri, naslov, slika, pocetnaPozicija, onPozicija, onKraj }: 
   }, []);
 
   const idiNa = async (sekunde: number) => {
+    if (!Number.isFinite(sekunde)) return; // npr. klik čiju poziciju preglednik nije dao
     const granica = status.duration > 0 ? status.duration - 0.5 : sekunde;
     const cilj = Math.min(Math.max(sekunde, 0), Math.max(granica, 0));
     korisnikJeUpravljao.current = true;
@@ -103,9 +104,28 @@ function Slusalica({ uri, naslov, slika, pocetnaPozicija, onPozicija, onKraj }: 
     setNastavljenoOd(0);
     try {
       await player.seekTo(cilj);
+    } catch {
+      // Preglednik ponekad odbije premotavanje dok se zvuk ne učita dovoljno; ne smije srušiti ekran.
     } finally {
       spremi();
     }
+  };
+
+  /** Klik/dodir na traku -> sekunda. Na webu `locationX` često ne postoji pa se računa iz položaja miša. */
+  const odTrake = (e: GestureResponderEvent) => {
+    const ne = e.nativeEvent as unknown as { locationX?: number; clientX?: number };
+    let x = ne.locationX;
+    let sirina = sirinaTrake;
+    if (!Number.isFinite(x)) {
+      const okvir = (e.currentTarget as unknown as { getBoundingClientRect?: () => { left: number; width: number } })
+        .getBoundingClientRect?.();
+      if (okvir && Number.isFinite(ne.clientX)) {
+        x = (ne.clientX as number) - okvir.left;
+        sirina = okvir.width;
+      }
+    }
+    if (x === undefined || !Number.isFinite(x) || sirina <= 0 || !(status.duration > 0)) return;
+    void idiNa((Math.min(Math.max(x, 0), sirina) / sirina) * status.duration);
   };
 
   const pustiIliPauziraj = async () => {
@@ -138,7 +158,7 @@ function Slusalica({ uri, naslov, slika, pocetnaPozicija, onPozicija, onKraj }: 
       <Pressable accessibilityRole="adjustable" accessibilityLabel="Napredak slušanja"
         accessibilityValue={{ text: `${formatirajVrijeme(status.currentTime)} od ${formatirajVrijeme(status.duration)}` }}
         disabled={!spremno} onLayout={(e) => setSirinaTrake(e.nativeEvent.layout.width)}
-        onPress={(e) => { if (sirinaTrake > 0) void idiNa((e.nativeEvent.locationX / sirinaTrake) * status.duration); }}
+        onPress={odTrake}
         style={styles.trakaOkvir}>
         <View style={styles.traka}>
           <View style={[styles.trakaPuna, { width: `${napredak * 100}%` }]} />
