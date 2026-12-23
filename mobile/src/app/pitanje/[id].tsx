@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Animated, Pressable, Image, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError, apiGet, apiPost } from '@/api/client';
@@ -8,7 +8,6 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/async-stat
 import { procitajMaksimum, useSacuvajProbniRezultat } from '@/lib/probni-bodovi';
 import { noviUUID } from '@/api/igre-api';
 import { mobilniApi, provjeriOdgovor as provjeriHttpOdgovor } from '@/mobilni-api';
-import { PozadinaIgre } from '@/components/pozadina-igre';
 import { NazadNaNivo } from '@/components/nazad-na-nivo';
 
 type Pitanje = {
@@ -27,17 +26,64 @@ function punaPutanjaSlike(path: string | null) {
   return API_BASE_URL ? `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}` : undefined;
 }
 
+function KarticaOdgovora({ sadrzaj, odabran, rezultat, disabled, onPress, visina, izmjeri }: {
+  sadrzaj: Sadrzaj;
+  odabran: boolean;
+  rezultat: Provjera | null;
+  disabled: boolean;
+  onPress: () => void;
+  visina: number;
+  izmjeri: (height: number) => void;
+}) {
+  const pomak = useRef(new Animated.Value(0)).current;
+  const pritisni = (toValue: number) => {
+    Animated.timing(pomak, { toValue, duration: 95, useNativeDriver: true }).start();
+  };
+  const uri = punaPutanjaSlike(sadrzaj.putanjaSlike);
+  const tekst = sadrzaj.tekst || (!uri ? `Sadržaj ${sadrzaj.id}` : null);
+  const boja = rezultat ? (rezultat.tacan ? styles.correctText : styles.incorrectText) : null;
+
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected: odabran, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      onPressIn={() => pritisni(4)}
+      onPressOut={() => pritisni(0)}
+      style={[styles.base, odabran && styles.selectedBase, rezultat && (rezultat.tacan ? styles.green : styles.red)]}
+    >
+      <Animated.View style={[
+        styles.answer,
+        { minHeight: visina, transform: [{ translateY: pomak }] },
+        odabran && styles.selected,
+        rezultat && (rezultat.tacan ? styles.correct : styles.incorrect),
+      ]}>
+        <View style={styles.content} onLayout={e => izmjeri(Math.ceil(e.nativeEvent.layout.height) + 6)}>
+          {uri && <Image source={{ uri }} resizeMode="contain" style={styles.answerImage}
+            accessibilityLabel={sadrzaj.alternativniTekst ?? tekst ?? 'Odgovor'} />}
+          {tekst && <Text style={[styles.answerText, boja]}>{tekst}</Text>}
+        </View>
+        {rezultat && <Text style={[styles.mark, boja]}>{rezultat.tacan ? '✓' : '×'}</Text>}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 export default function PitanjeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
-  const kompaktno = height - insets.top - insets.bottom < 700;
+  const { height, width, fontScale } = useWindowDimensions();
+  const prostor = height - insets.top - insets.bottom;
+  const kompaktno = prostor < 700 || width < 360;
+  const [visinaKartice, setVisinaKartice] = useState(0);
   const params = useLocalSearchParams<{ id?: string | string[]; bodovi?: string | string[]; idPokusajaAktivnosti?: string }>();
   const idPokusaja = params.idPokusajaAktivnosti;
   const serverski = idPokusaja !== undefined;
   const zahtjev = useRef<{ odgovor: number; id: string } | null>(null);
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const activityId = Number(rawId);
+  useEffect(() => setVisinaKartice(0), [width, fontScale, activityId]);
   const validId = Number.isInteger(activityId) && activityId > 0;
 
   const [pitanje, setPitanje] = useState<Pitanje | null>(null);
@@ -134,113 +180,105 @@ export default function PitanjeScreen() {
     return <EmptyState title="Nema pitanja za prikaz" message="Ova aktivnost trenutno nema pitanje ili odgovore." />;
   }
 
-  const prikaziSadrzaj = (id: number, vrsta: 'pitanje' | 'odgovor') => {
-    const sadrzaj = sadrzaji[id];
-    const imageUri = punaPutanjaSlike(sadrzaj?.putanjaSlike ?? null);
-    return (
-      <>
-        {imageUri ? (
-          <Image
-            source={{ uri: imageUri }}
-            style={vrsta === 'pitanje' ? [styles.questionImage, kompaktno && styles.questionImageCompact] : styles.answerImage}
-            resizeMode="contain"
-            accessibilityLabel={sadrzaj?.alternativniTekst ?? sadrzaj?.tekst ?? 'Sadržaj'}
-          />
-        ) : null}
-        {sadrzaj?.tekst ? <Text style={styles.contentText}>{sadrzaj.tekst}</Text> : null}
-        {!imageUri && !sadrzaj?.tekst ? <Text style={styles.contentText}>Sadržaj {id}</Text> : null}
-      </>
-    );
-  };
+  const sadrzaj = sadrzaji[pitanje.idSadrzaja];
+  const uri = punaPutanjaSlike(sadrzaj.putanjaSlike);
+  const tekst = sadrzaj.tekst || (!uri ? `Sadržaj ${sadrzaj.id}` : null);
+  const disabled = Boolean(rezultat?.tacan) || provjeraUToku;
 
   return (
-    <PozadinaIgre><ScrollView contentContainerStyle={[styles.container, { paddingTop: Math.max(insets.top + 10, 24), paddingBottom: Math.max(insets.bottom + 20, 24) }]}>
-      {serverski ? <NazadNaNivo disabled={provjeraUToku} /> : null}
-      <View style={styles.card}>
-        <Text style={styles.eyebrow}>PITANJE</Text>
-        <View style={styles.questionContent}>{prikaziSadrzaj(pitanje.idSadrzaja, 'pitanje')}</View>
+    <View style={[styles.screen, {
+      paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right,
+    }]}>
+      {serverski && <View style={styles.back}><NazadNaNivo disabled={provjeraUToku} /></View>}
+      <ScrollView contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 14 }]}>
+        <View style={styles.game}>
+          <View style={[styles.question, { paddingVertical: uri ? 16 : 26 }]}>
+            {tekst && <Text style={[styles.title, { fontSize: kompaktno ? 25 : 30 }]}>{tekst}</Text>}
+            {uri && <Image source={{ uri }} resizeMode="contain"
+              style={{ width: '100%', height: Math.min(260, Math.max(100, prostor * (kompaktno ? 0.21 : 0.26))) }}
+              accessibilityLabel={sadrzaj.alternativniTekst ?? tekst ?? 'Pitanje'} />}
+          </View>
 
-        <Text style={styles.instruction}>Izaberi jedan odgovor:</Text>
-        <View style={styles.answers}>
-          {pitanje.odgovori.map((odgovor, index) => {
-            const odabran = izabranOdgovor === odgovor.id;
-            const tacanOdgovor = rezultat?.tacan && odabran;
-            const netacanOdgovor = rezultat && !rezultat.tacan && odabran;
-            return (
-              <TouchableOpacity
-                key={odgovor.id}
-                style={[
-                  styles.answer,
-                  odabran && styles.answerSelected,
-                  tacanOdgovor && styles.answerCorrect,
-                  netacanOdgovor && styles.answerIncorrect,
-                ]}
-                onPress={() => {
-                  if (rezultat?.tacan || provjeraUToku) return;
-                  setIzabranOdgovor(odgovor.id);
-                  setRezultat(null);
-                  setGreskaPoteza(null);
-                }}
-                disabled={Boolean(rezultat?.tacan) || provjeraUToku}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: odabran, disabled: Boolean(rezultat?.tacan) || provjeraUToku }}
-              >
-                <Text style={styles.answerIndex}>{String.fromCharCode(65 + index)}</Text>
-                <View style={styles.answerContent}>{prikaziSadrzaj(odgovor.idSadrzaja, 'odgovor')}</View>
-                <Text style={styles.resultMark}>{tacanOdgovor ? '✓' : netacanOdgovor ? '×' : ''}</Text>
-              </TouchableOpacity>
-            );
-          })}
+          <View style={styles.answers}>
+            {pitanje.odgovori.map(odgovor => {
+              const odabran = izabranOdgovor === odgovor.id;
+              return (
+                <KarticaOdgovora
+                  key={odgovor.id}
+                  sadrzaj={sadrzaji[odgovor.idSadrzaja]}
+                  odabran={odabran}
+                  rezultat={odabran ? rezultat : null}
+                  disabled={disabled}
+                  visina={Math.max(visinaKartice, kompaktno ? 74 : Math.min(118, prostor * 0.12))}
+                  izmjeri={h => setVisinaKartice(prethodna => Math.max(prethodna, h))}
+                  onPress={() => {
+                    if (disabled) return;
+                    setIzabranOdgovor(odgovor.id);
+                    setRezultat(null);
+                    setGreskaPoteza(null);
+                  }}
+                />
+              );
+            })}
+          </View>
+          {!rezultat?.tacan && <View style={styles.submitArea}>
+            <TouchableOpacity style={[styles.submit, izabranOdgovor === null && styles.submitDisabled]} onPress={() => void provjeriOdgovor()} disabled={izabranOdgovor === null || provjeraUToku}>
+              <Text style={[styles.submitText, izabranOdgovor === null && styles.muted]}>{provjeraUToku ? 'Provjeravam…' : 'Potvrdi odgovor'}</Text>
+            </TouchableOpacity>
+          </View>}
+          {greskaPoteza ? <Text style={styles.error} accessibilityRole="alert">{greskaPoteza}</Text> : null}
+          {rezultat ? (
+            <Text style={[styles.feedback, rezultat.tacan ? styles.correctText : styles.incorrectText]} accessibilityLiveRegion="polite">
+              {rezultat.tacan ? 'Tačno!' : 'To nije tačan odgovor. Pokušaj ponovo.'}
+              {rezultat.tacan && rezultat.objasnjenje ? ` ${rezultat.objasnjenje}` : ''}
+            </Text>
+          ) : null}
+          {bodovi !== null ? <Text style={styles.note}>{rezultat?.tacan ? 'Osvojeni bodovi' : 'Trenutno moguće bodova'}: {bodovi} / {maksimum}</Text> : <Text style={styles.note}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
+          {porukaBodova ? <Text style={styles.note}>{porukaBodova}</Text> : null}
         </View>
-
-        <View style={styles.submitArea}>
-          <TouchableOpacity style={[styles.submit, (izabranOdgovor === null || !!rezultat?.tacan) && styles.submitHidden]} onPress={() => void provjeriOdgovor()} disabled={izabranOdgovor === null || !!rezultat?.tacan || provjeraUToku}>
-            <Text style={styles.submitText}>{provjeraUToku ? 'Provjeravam…' : 'Potvrdi odgovor'}</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.feedbackArea}>
-        {greskaPoteza ? <Text style={styles.error} accessibilityRole="alert">{greskaPoteza}</Text> : null}
-        {rezultat ? (
-          <Text style={[styles.feedback, rezultat.tacan ? styles.correctText : styles.incorrectText]} accessibilityLiveRegion="polite">
-            {rezultat.tacan ? 'Tačno!' : 'To nije tačan odgovor. Pokušaj ponovo.'}
-            {rezultat.tacan && rezultat.objasnjenje ? ` ${rezultat.objasnjenje}` : ''}
-          </Text>
-        ) : null}
-        </View>
-        {bodovi !== null ? <Text style={styles.note}>{rezultat?.tacan ? 'Osvojeni bodovi' : 'Trenutno moguće bodova'}: {bodovi} / {maksimum}</Text> : <Text style={styles.note}>Bodovi za ovu aktivnost nisu dostupni.</Text>}
-        {porukaBodova ? <Text style={styles.note}>{porukaBodova}</Text> : null}
-      </View>
-    </ScrollView></PozadinaIgre>
+      </ScrollView>
+    </View>
   );
 }
 
+const shadow = {
+  shadowColor: '#246D69', shadowOffset: { width: 0, height: 5 },
+  shadowOpacity: 0.16, shadowRadius: 6, elevation: 4,
+};
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: 20 },
-  card: { width: '100%', maxWidth: 680, padding: 18, borderWidth: 3, borderColor: '#EBAE75', borderRadius: 28, backgroundColor: '#F2F58C' },
-  eyebrow: { color: '#285F56', fontFamily: 'Baloo2_700Bold', fontSize: 20, letterSpacing: 1, textAlign: 'center' },
-  questionContent: { minHeight: 78, alignItems: 'center', justifyContent: 'center', marginTop: 8, padding: 10, borderRadius: 18, backgroundColor: '#FFFFFF' },
-  instruction: { marginTop: 10, marginBottom: 6, color: '#244D43', fontFamily: 'Baloo2_700Bold', fontSize: 17 },
-  answers: { gap: 8 },
-  answer: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 2, borderColor: '#D8CFA4', borderRadius: 16, backgroundColor: '#FFFFFF' },
-  answerSelected: { borderColor: '#7048E8', backgroundColor: '#F1ECFF' },
-  answerCorrect: { borderColor: '#21845F', backgroundColor: '#D8F5E8' },
-  answerIncorrect: { borderColor: '#C04B4B', backgroundColor: '#FFE8E5' },
-  answerIndex: { width: 30, color: '#55756B', fontFamily: 'Baloo2_700Bold', fontSize: 18, textAlign: 'center' },
-  answerContent: { flex: 1, minHeight: 36, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  questionImage: { width: 120, height: 80 },
-  questionImageCompact: { width: 90, height: 58 },
-  answerImage: { width: 48, height: 40 },
-  contentText: { flexShrink: 1, color: '#193D34', fontFamily: 'Baloo2_700Bold', fontSize: 18, textAlign: 'center' },
-  resultMark: { width: 28, textAlign: 'center', color: '#244D43', fontSize: 24, fontWeight: 'bold' },
-  submitArea: { marginTop: 8 },
-  submit: { padding: 10, borderRadius: 18, backgroundColor: '#F27C8D' },
-  submitHidden: { opacity: 0 },
+  screen: { flex: 1, backgroundColor: '#A5E6DF' },
+  back: { alignSelf: 'flex-end', marginRight: 16 },
+  container: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10 },
+  game: { width: '100%', maxWidth: 600, gap: 12 },
+  question: {
+    ...shadow, paddingHorizontal: 16, gap: 10, marginBottom: 8, borderRadius: 30,
+    backgroundColor: '#FFF4B6', borderBottomWidth: 6, borderBottomColor: '#EBCD78',
+  },
+  title: { fontFamily: 'Baloo2_700Bold', color: '#C33472', textAlign: 'center' },
+  answers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
+  base: { ...shadow, width: '48%', paddingBottom: 5, borderRadius: 22, backgroundColor: '#57BAB6' },
+  selectedBase: { backgroundColor: '#CB4982' },
+  green: { backgroundColor: '#28945E' },
+  red: { backgroundColor: '#D55054' },
+  answer: {
+    justifyContent: 'center', borderRadius: 22, borderWidth: 3,
+    backgroundColor: '#DCFCF9', borderColor: '#EEFFFD',
+  },
+  selected: { backgroundColor: '#FFF0F7', borderColor: '#E75A96' },
+  correct: { backgroundColor: '#C3F5CE', borderColor: '#28945E' },
+  incorrect: { backgroundColor: '#FFDEDD', borderColor: '#D55054' },
+  content: { alignItems: 'center', paddingHorizontal: 12, paddingVertical: 14, gap: 4 },
+  answerImage: { width: '100%', height: 72 },
+  answerText: { fontFamily: 'Baloo2_700Bold', fontSize: 24, textAlign: 'center', color: '#BD306D' },
+  mark: { position: 'absolute', right: 6, top: 0, fontSize: 18, fontWeight: 'bold' },
+  submitArea: { alignSelf: 'center', marginTop: 4 },
+  submit: { paddingHorizontal: 30, paddingVertical: 8, borderRadius: 24, backgroundColor: '#C33472', borderBottomWidth: 4, borderBottomColor: '#982658' },
+  submitDisabled: { backgroundColor: '#D4F4EF', borderBottomColor: '#83CFC6' },
   submitText: { color: '#FFFFFF', fontFamily: 'Baloo2_700Bold', fontSize: 18, textAlign: 'center' },
-  feedbackArea: { minHeight: 42, justifyContent: 'center' },
+  muted: { color: '#456F70' },
   feedback: { fontFamily: 'Baloo2_700Bold', fontSize: 18, textAlign: 'center' },
   correctText: { color: '#16775E' },
   incorrectText: { color: '#A94040' },
   error: { marginTop: 14, color: '#A94040', fontFamily: 'Baloo2_700Bold', fontSize: 16, textAlign: 'center' },
-  note: { marginTop: 4, color: '#55756B', fontFamily: 'Baloo2_400Regular', fontSize: 13, textAlign: 'center' },
+  note: { marginTop: 4, color: '#305F59', fontFamily: 'Baloo2_400Regular', fontSize: 13, textAlign: 'center' },
 });

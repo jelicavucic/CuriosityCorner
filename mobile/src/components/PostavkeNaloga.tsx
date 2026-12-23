@@ -75,11 +75,11 @@ export default function PostavkeNaloga() {
     otvori(korak === 'meni' ? 'zatvoreno' : 'meni');
   }
 
-  function dugme(naziv: string, radnja: () => void, vrsta: 'glavno' | 'odjava' | 'nazad' = 'glavno') {
+  function dugme(naziv: string, radnja: () => void, vrsta: 'glavno' | 'recenzije' | 'odjava' | 'nazad' = 'glavno') {
     return (
       <Pressable accessibilityRole="button" disabled={saljem} onPress={radnja}
         style={({ pressed }) => [s.dugme, s[vrsta], (pressed || saljem) && { opacity: 0.65 }]}>
-        <Text style={[s.tekstDugmeta, vrsta === 'nazad' && s.tekstNazad]}>{naziv}</Text>
+        <Text style={[s.tekstDugmeta, vrsta === 'odjava' && s.tekstOdjave]}>{naziv}</Text>
       </Pressable>
     );
   }
@@ -107,6 +107,10 @@ export default function PostavkeNaloga() {
                 {korak === 'lozinka' ? 'Promjena lozinke' : korak === 'odjava' ? 'Odjava' : 'Podešavanja naloga'}
               </Text>
               {korak === 'meni' && <>
+                {dugme('Ocijeni igricu', () => {
+                  otvori('zatvoreno');
+                  router.push('/recenzije');
+                }, 'recenzije')}
                 {dugme('Promijeni lozinku', () => otvori('lozinka'))}
                 {dugme('Odjavi se', () => otvori('odjava'), 'odjava')}
               </>}
@@ -137,18 +141,19 @@ export default function PostavkeNaloga() {
 const s = StyleSheet.create({
   zupcanik: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 23, backgroundColor: '#FFF5B3' },
   ikona: { fontSize: 26, color: '#317E72' },
-  pozadina: { flex: 1, backgroundColor: 'rgba(16,51,46,0.48)' },
+  pozadina: { flex: 1, backgroundColor: 'rgba(40,79,82,0.40)' },
   centar: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  kartica: { width: '100%', maxWidth: 410, padding: 22, backgroundColor: '#FFFEF9', borderRadius: 28, gap: 12 },
-  naslov: { fontFamily: 'Baloo2_700Bold', fontSize: 24, textAlign: 'center', color: '#205A50' },
+  kartica: { width: '100%', maxWidth: 410, padding: 22, backgroundColor: '#FFFCE0', borderRadius: 28, gap: 12 },
+  naslov: { fontFamily: 'Baloo2_700Bold', fontSize: 24, textAlign: 'center', color: '#354D64' },
   opis: { textAlign: 'center', color: '#345F56', fontSize: 15, lineHeight: 21 },
-  labela: { fontFamily: 'Baloo2_700Bold', color: '#205A50', fontSize: 16 },
-  unos: { borderRadius: 15, borderWidth: 1, borderColor: '#4C8C80', backgroundColor: '#FFF', paddingHorizontal: 14, minHeight: 48, fontSize: 16, color: '#203934' },
+  labela: { fontFamily: 'Baloo2_700Bold', color: '#354D64', fontSize: 16 },
+  unos: { borderRadius: 15, borderWidth: 1, borderColor: '#74B9AF', backgroundColor: '#FFF', paddingHorizontal: 14, minHeight: 48, fontSize: 16, color: '#203934' },
   dugme: { minHeight: 48, padding: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 24 },
-  glavno: { backgroundColor: '#197466' },
-  odjava: { backgroundColor: '#AA3855' },
-  nazad: { backgroundColor: '#E3F5F0' },
-  tekstDugmeta: { color: '#FFF', fontSize: 17, fontFamily: 'Baloo2_700Bold' },
-  tekstNazad: { color: '#205A50' },
+  glavno: { backgroundColor: '#C2EFEC' },
+  recenzije: { backgroundColor: '#E1C6F7' },
+  odjava: { backgroundColor: '#FFD6DF' },
+  nazad: { backgroundColor: '#FFF0AB' },
+  tekstDugmeta: { color: '#30465B', fontSize: 17, fontFamily: 'Baloo2_700Bold' },
+  tekstOdjave: { color: '#902944' },
   greska: { color: '#A02443', textAlign: 'center', fontSize: 15 },
 });
