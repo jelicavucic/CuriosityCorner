@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File, Paths } from 'expo-file-system';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { odaberiLokalniProfil } from '../lib/lokalni-rezultati';
 import { apiUrl, mobilniApi, provjeriOdgovor } from '../mobilni-api';
@@ -284,6 +284,8 @@ export default function LoginScreen() {
     }
   };
 
+  const { width } = useWindowDimensions();
+  const actionFontSize = Math.min(17, Math.max(12, (width - 120) / 17));
   const profilZaBrisanje = brisanjeIndex === null ? null : profiles[brisanjeIndex];
 
   return (
@@ -407,12 +409,12 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.profileActions}>
-          <TouchableOpacity style={styles.createButton} onPress={dodajProfil}>
-            <Text style={styles.createButtonText}>Kreiraj novi profil</Text>
+          <TouchableOpacity style={[styles.createButton, styles.profileCreateButton]} onPress={dodajProfil}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.createButtonText, { fontSize: actionFontSize }]}>Kreiraj novi profil</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.parentReviewButton} accessibilityRole="button" accessibilityLabel="Napredak" onPress={() => router.push('/roditeljski-kutak')}>
             <Image source={require('../../assets/images/napredak1.png')} style={styles.parentReviewIcon} resizeMode="contain" />
-            <Text style={styles.parentReviewText}>Napredak</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.parentReviewText, { fontSize: actionFontSize }]}>Napredak</Text>
           </TouchableOpacity>
         </View>
         </>}
@@ -634,8 +636,14 @@ const styles = StyleSheet.create({
   profileActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    marginHorizontal: -14,
+    gap: 6,
     marginTop: 70,
+  },
+
+  profileCreateButton: {
+    flex: 1.25,
+    paddingHorizontal: 4,
   },
 
   createButton: {
@@ -663,18 +671,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
+    gap: 3,
+    paddingHorizontal: 4,
     borderRadius: 24,
     backgroundColor: '#D9A8F2',
   },
 
-  parentReviewIcon: { width: 38, height: 38 },
+  parentReviewIcon: { width: 26, height: 26 },
 
   parentReviewText: {
+    flexShrink: 1,
     color: '#49627B',
     fontFamily: 'Baloo2_700Bold',
-    fontSize: 16,
   },
 
   bearStyle: {
