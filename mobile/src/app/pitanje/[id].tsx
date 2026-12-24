@@ -9,6 +9,7 @@ import { procitajMaksimum, useSacuvajProbniRezultat } from '@/lib/probni-bodovi'
 import { noviUUID } from '@/api/igre-api';
 import { mobilniApi, provjeriOdgovor as provjeriHttpOdgovor } from '@/mobilni-api';
 import { NazadNaNivo } from '@/components/nazad-na-nivo';
+import { PozadinaIgre } from '@/components/pozadina-igre';
 
 type Pitanje = {
   idAktivnosti: number;
@@ -186,7 +187,7 @@ export default function PitanjeScreen() {
   const disabled = Boolean(rezultat?.tacan) || provjeraUToku;
 
   return (
-    <View style={[styles.screen, {
+    <PozadinaIgre><View style={[styles.screen, {
       paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right,
     }]}>
       {serverski && <View style={styles.back}><NazadNaNivo disabled={provjeraUToku} /></View>}
@@ -237,7 +238,7 @@ export default function PitanjeScreen() {
           {porukaBodova ? <Text style={styles.note}>{porukaBodova}</Text> : null}
         </View>
       </ScrollView>
-    </View>
+    </View></PozadinaIgre>
   );
 }
 
@@ -246,7 +247,7 @@ const shadow = {
   shadowOpacity: 0.16, shadowRadius: 6, elevation: 4,
 };
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#A5E6DF' },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   back: { alignSelf: 'flex-end', marginRight: 16 },
   container: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10 },
   game: { width: '100%', maxWidth: 600, gap: 12 },
