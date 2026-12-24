@@ -301,10 +301,6 @@ export default function LoginScreen() {
 
       <Image source={require('@/assets/images/bear.png')} pointerEvents="none" style={[styles.bearStyle, prijavljen && styles.profileBear]} resizeMode="contain" />
 
-      {prijavljen && <TouchableOpacity style={styles.addButton} onPress={dodajProfil}>
-        <Image source={require('../../assets/images/add.png')} style={styles.addIcon} resizeMode="contain" />
-      </TouchableOpacity>}
-
       <View style={[styles.card, prijavljen && styles.profileCard]}>
         {profilesError && <Text style={styles.avatarMessage}>{profilesError}</Text>}
         {!profilesReady ? <ActivityIndicator /> : !prijavljen ? (
@@ -414,11 +410,12 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.profileActions}>
-          <TouchableOpacity style={[styles.createButton, styles.profileCreateButton, compact && styles.compactAction]} onPress={dodajProfil}>
+          <TouchableOpacity style={[styles.profileAction, styles.profileCreateButton, compact && styles.compactAction]} accessibilityRole="button" onPress={dodajProfil}>
+            <Image source={require('../../assets/images/add.png')} style={styles.actionIcon} resizeMode="contain" />
             <Text numberOfLines={1} adjustsFontSizeToFit style={styles.createButtonText}>Kreiraj novi profil</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.parentReviewButton, compact && styles.compactAction]} accessibilityRole="button" accessibilityLabel="Napredak" onPress={() => router.push('/roditeljski-kutak')}>
-            <Image source={require('../../assets/images/napredak1.png')} style={styles.parentReviewIcon} resizeMode="contain" />
+          <TouchableOpacity style={[styles.profileAction, styles.parentReviewButton, compact && styles.compactAction]} accessibilityRole="button" accessibilityLabel="Napredak" onPress={() => router.push('/roditeljski-kutak')}>
+            <Image source={require('../../assets/images/napredak1.png')} style={styles.actionIcon} resizeMode="contain" />
             <Text numberOfLines={1} adjustsFontSizeToFit style={styles.parentReviewText}>Napredak</Text>
           </TouchableOpacity>
         </View>
@@ -549,21 +546,6 @@ const styles = StyleSheet.create({
     width: 100,
   },
 
-  addButton: {
-    position: 'absolute',
-    top: 60,
-    alignSelf: 'center',
-    width: 60,
-    height: 70,
-    zIndex: 100,
-  },
-
-  addIcon: {
-    height: 70,
-    width: 60,
-    position: 'absolute',
-  },
-
   card: {
     flex: 1,
     backgroundColor: '#F2F58C',
@@ -659,7 +641,8 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 24,
   },
-  profileCreateButton: { flex: 0 },
+  profileCreateButton: { backgroundColor: '#C2EFEC' },
+  parentReviewButton: { backgroundColor: '#D9A8F2' },
   compactAction: { height: 48 },
 
   createButton: {
@@ -681,7 +664,8 @@ const styles = StyleSheet.create({
     textShadowRadius: 2,
   },
 
-  parentReviewButton: {
+  profileAction: {
+    width: '100%',
     height: 56,
     flexDirection: 'row',
     alignItems: 'center',
@@ -689,10 +673,9 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingHorizontal: 4,
     borderRadius: 24,
-    backgroundColor: '#D9A8F2',
   },
 
-  parentReviewIcon: { width: 26, height: 26 },
+  actionIcon: { width: 26, height: 26 },
 
   parentReviewText: {
     fontSize: 18,
