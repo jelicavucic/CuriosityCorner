@@ -1,6 +1,8 @@
+import { Text, TextInput } from '@/tekst';
+import { IzborPisma, usePismo } from '@/pismo';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { mobilniApi, provjeriOdgovor } from '../mobilni-api';
 
 const ageGroups = [
@@ -12,6 +14,7 @@ const ageGroups = [
 
 
 export default function SignupScreen() {
+  const { t } = usePismo();
   const router = useRouter();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -78,6 +81,7 @@ export default function SignupScreen() {
         />
       </TouchableOpacity>
 
+      <IzborPisma top={68} />
       <TouchableOpacity style={styles.menuButton} onPress={() => router.push('/')}>
               <Image
                source={require('../../assets/images/menu.png')}
@@ -87,7 +91,7 @@ export default function SignupScreen() {
             </TouchableOpacity>
 
       <View style={styles.card}>
-        <Text style={styles.title}>Dobrodošli!</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={styles.title}>{t('Dobrodošli!')}</Text>
 
         <Image
           source={require('../../assets/images/birds.png')}
@@ -107,13 +111,13 @@ export default function SignupScreen() {
           resizeMode='contain'
         />
 
-        <Text style={styles.label}>Unesite ime:</Text>
-        <TextInput style={styles.input} placeholder="Ime:" value={name} onChangeText={setName} />
+        <Text style={styles.label}>{t('Unesite ime:')}</Text>
+        <TextInput style={styles.input} placeholder={t('Ime:')} value={name} onChangeText={setName} />
 
-        <Text style={styles.label}>Unesite korisničko ime:</Text>
+        <Text style={styles.label}>{t('Unesite korisničko ime:')}</Text>
         <TextInput
           style={styles.input}
-          placeholder="Korisničko ime:"
+          placeholder={t('Korisničko ime:')}
           value={username}
           onChangeText={setUsername}
           maxLength={20}
@@ -121,20 +125,20 @@ export default function SignupScreen() {
 
 
       
-        <Text style={styles.label}>Izaberite starosnu dob:</Text>
+        <Text style={styles.label}>{t('Izaberite starosnu dob:')}</Text>
         {ageGroups.map((age) => (
           <TouchableOpacity key={age.id} style={styles.radioRow} onPress={() => setSelectedAge(age.id)}
             accessibilityRole="radio" accessibilityState={{ checked: selectedAge === age.id }}>
             <View style={styles.radioCircle}>
               {selectedAge === age.id && <View style={styles.radioSelected} />}
             </View>
-            <Text style={styles.radioLabel}>{age.naziv}</Text>
+            <Text style={styles.radioLabel}>{t(age.naziv)}</Text>
           </TouchableOpacity>
         ))}
 
-        {greska && <Text accessibilityRole="alert" style={styles.greska}>{greska}</Text>}
+        {greska && <Text accessibilityRole="alert" style={styles.greska}>{t(greska)}</Text>}
         <TouchableOpacity style={styles.signupButton} onPress={handleRegister} disabled={saljeSe || !dozvoljen}>
-          <Text style={styles.signupButtonText}>{saljeSe ? 'Spremanje…' : 'Kreiraj profil'}</Text>
+          <Text style={styles.signupButtonText}>{saljeSe ? t('Spremanje…') : t('Kreiraj profil')}</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -154,7 +158,8 @@ const styles = StyleSheet.create({
   },
   backButton: {
     top: 5,
-    right:-270,
+    alignSelf: 'flex-end',
+    right: -38,
   },
   backIcon:{
     height:50,
@@ -168,7 +173,7 @@ const styles = StyleSheet.create({
     padding: 10,
     marginTop: -75,
   },
-  title: {
+  title: { lineHeight: 31,
     marginTop:60,
     fontFamily: 'Baloo2_700Bold',
     fontSize: 22,
@@ -183,7 +188,7 @@ const styles = StyleSheet.create({
 
 
   },
-  label: {
+  label: { lineHeight: 17,
     fontFamily: 'Baloo2_700',
     color: '#F27C8D',
     marginBottom: 10,
@@ -191,7 +196,7 @@ const styles = StyleSheet.create({
     fontSize:12,
     marginLeft:40,
 
-    textShadowColor: '#c6dfed', 
+    textShadowColor: '#c6dfed',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 2,
   },
@@ -203,11 +208,12 @@ const styles = StyleSheet.create({
     fontSize:12,
     marginLeft:20,
 
-    textShadowColor: '#c6dfed', 
+    textShadowColor: '#c6dfed',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 2,
   },
   input: {
+    lineHeight: 20,
     backgroundColor: '#C2EFEC',
     borderRadius: 40,
     padding: 14,
@@ -240,7 +246,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: '#C2EFEC',
   },
-  radioLabel: {
+  radioLabel: { lineHeight: 20,
     fontFamily: 'Baloo2_700Bold',
     color: '#F27C8D',
   },
@@ -257,7 +263,7 @@ const styles = StyleSheet.create({
     borderColor:'#FCD0C5',
     borderWidth:4,
   },
-  signupButtonText: {
+  signupButtonText: { lineHeight: 24,
     fontFamily: 'Baloo2_700Bold',
     color: '#ffffff',
     fontSize: 17,

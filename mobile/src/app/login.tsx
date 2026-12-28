@@ -1,8 +1,10 @@
+import { Text, TextInput } from '@/tekst';
+import { IzborPisma, usePismo } from '@/pismo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File, Paths } from 'expo-file-system';
 import { Label, useFocusEffect, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { apiUrl, mobilniApi, provjeriOdgovor } from '../mobilni-api';
 import { SUPPORTED_BLUR_EFFECTS } from 'expo-router/build/native-tabs/types.js';
@@ -94,6 +96,7 @@ type Profile = {
 type ProfilIzBaze = { idIgraca: string; ime: string; avatar: Avatar | null };
 
 export default function LoginScreen() {
+  const { t } = usePismo();
   const router = useRouter();
 
   const [profiles, setProfiles] = useState<Profile[]>(Array(5).fill(null));
@@ -165,8 +168,8 @@ export default function LoginScreen() {
     if (!profilesReady || !prijavljen) return;
     if (profiles.every(Boolean)) {
       const poruka = 'Kako biste kreirali dodatni nalog, neophodno je obrisati jedan postojeći. Dozvoljen broj naloga je 5.';
-      if (Platform.OS === 'web') window.alert(poruka);
-      else Alert.alert(poruka);
+      if (Platform.OS === 'web') window.alert(t(poruka));
+      else Alert.alert(t(poruka));
       return;
     }
     router.push('/signup');
@@ -259,7 +262,7 @@ export default function LoginScreen() {
       return;
     }
 
-    router.push('/categories');
+    router.push({ pathname: '/categories', params: { idIgraca: profil.idIgraca } });
   };
 
   const obrisiProfil = async () => {
@@ -290,6 +293,7 @@ export default function LoginScreen() {
         <Image source={require('../../assets/images/back.png')} style={styles.backIcon} resizeMode="contain" />
       </TouchableOpacity>
 
+      <IzborPisma top={72} />
       <TouchableOpacity style={styles.menuButton} onPress={() => router.push('/')}>
         <Image source={require('../../assets/images/menu.png')} style={styles.menuIcon} resizeMode="contain" />
       </TouchableOpacity>
@@ -301,21 +305,21 @@ export default function LoginScreen() {
       </TouchableOpacity>}
 
       <View style={styles.card}>
-        {profilesError && <Text style={styles.avatarMessage}>{profilesError}</Text>}
+        {profilesError && <Text style={styles.avatarMessage}>{t(profilesError)}</Text>}
         {!profilesReady ? <ActivityIndicator /> : !prijavljen ? (
           <View style={styles.formaPrijave}>
-            <Text style={styles.loginText} > Prijavi se! </Text>
-            <TextInput style={styles.unosPrijave} accessibilityLabel="E-mail" placeholder="E-mail"
+            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.loginText} >{t(' Prijavi se! ')}</Text>
+            <TextInput style={styles.unosPrijave} accessibilityLabel={t('E-mail')} placeholder={t('E-mail')}
               value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none"
               autoComplete="email" />
-            <TextInput style={styles.unosPrijave} accessibilityLabel="Lozinka" placeholder="Lozinka"
+            <TextInput style={styles.unosPrijave} accessibilityLabel={t('Lozinka')} placeholder={t('Lozinka')}
               value={lozinka} onChangeText={setLozinka} secureTextEntry autoComplete="current-password"
               onSubmitEditing={prijaviSe} />
-            <TouchableOpacity style={styles.createButton} onPress={prijaviSe} disabled={prijavaUToku}>
-              <Text style={styles.createButtonText}>{prijavaUToku ? 'Prijava…' : 'Prijavi se'}</Text>
+            <TouchableOpacity style={[styles.createButton, { width: 130 }]} onPress={prijaviSe} disabled={prijavaUToku}>
+              <Text style={styles.createButtonText}>{prijavaUToku ? t('Prijava…') : t('Prijavi se')}</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => router.push('/signUpFirst')}>
-              <Text style={styles.avatarMessage}>Nemaš registrovan nalog? Registruj se.</Text>
+              <Text style={[styles.avatarMessage, { minHeight: 40 }]}>{t('Nemaš registrovan nalog? Registruj se.')}</Text>
             </TouchableOpacity>
           </View>
         ) : <>
@@ -385,7 +389,7 @@ export default function LoginScreen() {
                 {profil && (
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Ukloni profil ${profil.name}`}
+                    accessibilityLabel={`${t('Ukloni profil')} ${profil.name}`}
                     disabled={!profilesReady}
                     hitSlop={8}
                     onPress={() => setBrisanjeIndex(index)}
@@ -406,7 +410,7 @@ export default function LoginScreen() {
         </View>
 
         <TouchableOpacity style={styles.createButton} onPress={dodajProfil}>
-          <Text style={styles.createButtonText}>Kreiraj novi profil</Text>
+          <Text style={styles.createButtonText}>{t('Kreiraj novi profil')}</Text>
         </TouchableOpacity>
         </>}
       </View>
@@ -419,16 +423,16 @@ export default function LoginScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Uklanjanje profila</Text>
-            <Text style={styles.avatarMessage}>Da li ste sigurni da želite ukloniti profil: {profilZaBrisanje?.name}?</Text>
+            <Text style={styles.modalTitle}>{t('Uklanjanje profila')}</Text>
+            <Text style={styles.avatarMessage}>{t('Da li ste sigurni da želite ukloniti profil: ')}{profilZaBrisanje?.name}?</Text>
             <View style={styles.deleteActions}>
               <TouchableOpacity accessibilityRole="button" disabled={briseSe} onPress={() => setBrisanjeIndex(null)}
                 style={styles.modalCloseButton}>
-                <Text style={styles.modalCloseButtonText}>Odustani</Text>
+                <Text style={styles.modalCloseButtonText}>{t('Odustani')}</Text>
               </TouchableOpacity>
               <TouchableOpacity accessibilityRole="button" disabled={briseSe} onPress={obrisiProfil}
                 style={[styles.modalCloseButton, styles.confirmDelete]}>
-                <Text style={styles.modalCloseButtonText}>{briseSe ? 'Uklanjanje…' : 'Ukloni'}</Text>
+                <Text style={styles.modalCloseButtonText}>{briseSe ? t('Uklanjanje…') : t('Ukloni')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -444,17 +448,17 @@ export default function LoginScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Izaberi avatar</Text>
+            <Text style={styles.modalTitle}>{t('Izaberi avatar')}</Text>
             {avatarSaveError && (
-              <Text style={styles.avatarMessage}>Avatar se nije mogao sačuvati. Izaberi ga ponovo.</Text>
+              <Text style={styles.avatarMessage}>{t('Avatar se nije mogao sačuvati. Izaberi ga ponovo.')}</Text>
             )}
 
             {avatarError ? (
-              <Text style={styles.avatarMessage}>{avatarError}</Text>
+              <Text style={styles.avatarMessage}>{t(avatarError)}</Text>
             ) : avatars === null ? (
-              <ActivityIndicator style={styles.avatarMessage} accessibilityLabel="Učitavam avatare" />
+              <ActivityIndicator style={styles.avatarMessage} accessibilityLabel={t('Učitavam avatare')} />
             ) : avatars.length === 0 ? (
-              <Text style={styles.avatarMessage}>Nema aktivnih avatara.</Text>
+              <Text style={styles.avatarMessage}>{t('Nema aktivnih avatara.')}</Text>
             ) : (
               <View style={styles.avatarOptionsRow}>
                 {avatars.map((avatar) => (
@@ -469,7 +473,7 @@ export default function LoginScreen() {
               style={styles.modalCloseButton}
               onPress={zatvoriIzborAvatara}
             >
-              <Text style={styles.modalCloseButtonText}>Zatvori</Text>
+              <Text style={styles.modalCloseButtonText}>{t('Zatvori')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -485,6 +489,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   unosPrijave: {
+    lineHeight: 20,
     width: '90%',
     borderWidth: 1,
     borderColor: '#F27C8D',
@@ -527,7 +532,8 @@ const styles = StyleSheet.create({
 
   backButton: {
     top: 30,
-    right: -270,
+    alignSelf: 'flex-end',
+    right: -38,
   },
 
   backIcon: {
@@ -633,7 +639,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
 
-  createButtonText: {
+  createButtonText: { lineHeight: 26,
     fontFamily: 'Baloo2_700Bold',
     color: '#F27C8D',
     fontSize: 18,
@@ -679,7 +685,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
 
-  avatarMessage: {
+  avatarMessage: { lineHeight: 20,
     marginBottom: 16,
     textAlign: 'center',
   },
@@ -704,7 +710,7 @@ const styles = StyleSheet.create({
     color: '#F27C8D',
   },
 
-  loginText: {
+  loginText: { lineHeight: 36,
       fontFamily: 'Baloo2_700Bold',
       paddingHorizontal: 25,
       color: '#1e594f',

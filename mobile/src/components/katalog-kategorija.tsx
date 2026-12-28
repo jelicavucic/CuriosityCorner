@@ -1,3 +1,6 @@
+import { Text } from '@/tekst';
+import { IzborPisma, usePismo } from '@/pismo';
+import { rjecnik } from '../rjecnik';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -6,31 +9,12 @@ import {
   ImageBackground,
   type ImageSourcePropType,
   type ImageStyle,
-  Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { apiUrl } from '../mobilni-api';
-
-type Kategorija = {
-  id: number;
-  naziv: string;
-  opis: string | null;
-  idNadkategorije: number | null;
-};
-
-type Igrica = {
-  id: number;
-  idKategorije: number;
-  naziv: string;
-  opis: string | null;
-  status: string;
-};
-
-const katalogApi = Platform.OS === 'web' && __DEV__ ? '/katalog-api' : apiUrl && `${apiUrl}/api`;
+import { aktivneIgrice, nivoiIgrice, ucitajKategorije, type Kategorija, type Igrica } from '../api/kategorije-api';
 
 const slike = {
   pozadina: require('../../assets/images/pozadina.png'),
@@ -72,12 +56,22 @@ const ilustracije = new Map<string, IzgledPlocice>([
   ['Galaksija gramatike', { slika: require('../../assets/images/galaksijaGramatike.png'), dimenzije: { width: 120, height: 130, marginLeft: -5 } }],
 ]);
 
+// Lokalizovan naziv mora voditi na istu ilustraciju, temu i staru rutu.
+const nazivi = new Map([...ilustracije.keys()].map(n => [rjecnik.get(n) ?? n, n]));
+nazivi.set('АБВ', 'ABC');
+const kljuc = (naziv: string) => nazivi.get(naziv) ?? naziv;
+
 const redoslijedGlavnih = ['Matematika', 'Svijet oko nas', 'Bajke', 'ABC', 'Logika'];
+
+const stareRute = new Map([
+  ['math', 'Matematika'], ['abc', 'ABC'], ['bajke', 'Bajke'],
+  ['svijetOkoNas', 'Svijet oko nas'], ['logika', 'Logika'],
+]);
 
 type Tema = {
   pozadina: ImageSourcePropType;
   ikona?: ImageSourcePropType;
-  naslov: { boja: string; podloga: string; sjena: string; padding: number; okvir?: string };
+  naslov: { boja: string; podloga: string; sjena: string; okvir?: string };
   plocica: { okvir: string; debljina: number; tekst: string; sjena: string };
   siroka?: boolean;
   tekstUnutra?: boolean;
@@ -85,7 +79,7 @@ type Tema = {
 
 const osnovnaTema: Tema = {
   pozadina: slike.pozadina,
-  naslov: { boja: '#F2F58C', podloga: '#FCD0C5', sjena: '#1d2427', padding: 75 },
+  naslov: { boja: '#F2F58C', podloga: '#FCD0C5', sjena: '#1d2427' },
   plocica: { okvir: '#ffffff', debljina: 4, tekst: '#FCD0C5', sjena: '#1d2427' },
 };
 
@@ -99,19 +93,19 @@ const teme = new Map<string, Tema>([
   ['Svijet oko nas', {
     pozadina: require('../../assets/images/pozadinaSvijetOkoNas.png'),
     ikona: slike.svijet,
-    naslov: { boja: '#88f6f2', podloga: '#F2F58C', sjena: '#4437f7', padding: 60, okvir: '#f4c243' },
+    naslov: { boja: '#88f6f2', podloga: '#F2F58C', sjena: '#4437f7', okvir: '#f4c243' },
     plocica: { okvir: '#f8b334cc', debljina: 2, tekst: '#f8b334cc', sjena: '#edd391cc' },
   }],
   ['ABC', {
     pozadina: require('../../assets/images/pozadinaABC.png'),
     ikona: slike.abc,
-    naslov: { boja: '#93f4a5', podloga: '#F2F58C', sjena: '#08311a', padding: 120, okvir: '#f48794' },
+    naslov: { boja: '#93f4a5', podloga: '#F2F58C', sjena: '#08311a', okvir: '#f48794' },
     plocica: { okvir: '#f48794', debljina: 2, tekst: '#f48794', sjena: '#edd391cc' },
   }],
   ['Bajke', {
     pozadina: require('../../assets/images/pozadinaBajke.png'),
     ikona: slike.bajke,
-    naslov: { boja: '#a7f9ff', podloga: '#F2F58C', sjena: '#08311a', padding: 100 },
+    naslov: { boja: '#a7f9ff', podloga: '#F2F58C', sjena: '#08311a' },
     plocica: { okvir: '#33d3b3', debljina: 2, tekst: '#f7bdaf', sjena: '#cb4961cc' },
     siroka: true,
     tekstUnutra: true,
@@ -119,24 +113,23 @@ const teme = new Map<string, Tema>([
   ['Logika', {
     pozadina: require('../../assets/images/pozadinaLogika.png'),
     ikona: slike.logika,
-    naslov: { ...osnovnaTema.naslov, sjena: '#08311a', padding: 100 },
+    naslov: { ...osnovnaTema.naslov, sjena: '#08311a' },
     plocica: { okvir: '#33d3b3', debljina: 2, tekst: '#FCD0C5', sjena: '#215a53cc' },
     siroka: true,
   }],
 ]);
 
 function Plocica({
-  naziv, tema, glavniEkran, onPress, detalji,
+  naziv, tema, glavniEkran, onPress,
 }: {
   naziv: string;
   tema: Tema;
   glavniEkran: boolean;
-  onPress?: () => void;
-  detalji?: string;
+  onPress: () => void;
 }) {
-  const izgled = ilustracije.get(naziv);
+  const izgled = ilustracije.get(kljuc(naziv));
   const oznaka = (
-    <Text style={[
+    <Text numberOfLines={tema.tekstUnutra ? 3 : 2} adjustsFontSizeToFit style={[
       styles.oznaka,
       tema.tekstUnutra && styles.oznakaUnutra,
       { color: glavniEkran ? izgled?.boja ?? tema.plocica.tekst : tema.plocica.tekst,
@@ -164,48 +157,76 @@ function Plocica({
     </>
   );
 
-  return onPress ? (
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={naziv} onPress={onPress} style={styles.stavka}>
+  return (
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={naziv} onPress={onPress} style={[styles.stavka, tema.siroka && { width: 300 }]}>
       {sadrzaj}
     </TouchableOpacity>
-  ) : (
-    <View accessible accessibilityLabel={detalji ? `${naziv}, ${detalji}` : naziv} style={styles.stavka}>
-      {sadrzaj}
+  );
+}
+
+function PregledIgrice({ igrica }: { igrica: Igrica }) {
+  const { pismo, t } = usePismo();
+  const [nivoi, setNivoi] = useState<Awaited<ReturnType<typeof nivoiIgrice>>>();
+  const [greska, setGreska] = useState(false);
+  const [pokusaj, setPokusaj] = useState(0);
+
+  useFocusEffect(useCallback(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setGreska(false);
+    nivoiIgrice(igrica.id, signal, pismo)
+      .then(lista => { if (!signal.aborted) setNivoi(lista); })
+      .catch(() => { if (!signal.aborted) setGreska(true); });
+    return () => controller.abort();
+  }, [igrica.id, pokusaj, pismo]));
+
+  return (
+    <View style={styles.poruka}>
+      {igrica.opis && <Text style={styles.tekst}>{igrica.opis}</Text>}
+      {greska ? (
+        <TouchableOpacity accessibilityRole="button" onPress={() => setPokusaj(p => p + 1)}>
+          <Text style={styles.akcija}>{t('Nivoi nisu dostupni. Pokušaj ponovo')}</Text>
+        </TouchableOpacity>
+      ) : !nivoi ? <ActivityIndicator accessibilityLabel={t('Učitavanje nivoa')} /> :
+        nivoi.length === 0 ? <Text style={styles.tekst}>{t('Igrica još nema nivoa.')}</Text> :
+          nivoi.map(n => <Text key={n.id} style={styles.tekst}>{t('Nivo ')}{n.redniBroj} · {n.naziv}</Text>)}
     </View>
   );
 }
 
-export function KatalogKategorija() {
+export function KatalogKategorija({ staraRuta }: { staraRuta?: string } = {}) {
+  const { pismo, t } = usePismo();
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, idIgraca, igra } = useLocalSearchParams<{
+    id?: string; idIgraca?: string; igra?: string;
+  }>();
+  const profil = idIgraca ? { idIgraca } : {};
+  const otvori = (id: number, igra?: number) => router.push({
+    pathname: '/categories',
+    params: { ...profil, id: String(id), ...(igra !== undefined && { igra: String(igra) }) },
+  });
   const [kategorije, setKategorije] = useState<Kategorija[]>([]);
   const [ucitavanje, setUcitavanje] = useState(true);
   const [greska, setGreska] = useState<string>();
   const [pokusaj, setPokusaj] = useState(0);
   const [igrice, setIgrice] = useState<Igrica[]>();
   const [greskaIgrica, setGreskaIgrica] = useState(false);
-  const glavniEkran = id === undefined;
-  const kategorija = kategorije.find((stavka) => String(stavka.id) === id);
+  const glavniEkran = id === undefined && !staraRuta;
+  const kategorija = staraRuta
+    ? kategorije.find(k => k.idNadkategorije === null && kljuc(k.naziv) === stareRute.get(staraRuta))
+    : kategorije.find(k => String(k.id) === id);
   const idKategorije = kategorija?.id;
   const potkategorija = kategorija?.idNadkategorije != null;
 
   useFocusEffect(useCallback(() => {
-    if (idKategorije === undefined || !katalogApi) return;
+    if (idKategorije === undefined) return;
     const controller = new AbortController();
-    setIgrice(undefined);
     setGreskaIgrica(false);
 
     async function ucitajIgrice() {
       try {
-        const odgovor = await fetch(`${katalogApi}/igrice`, {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        if (!odgovor.ok) throw new Error(`HTTP ${odgovor.status}`);
-        const lista: Igrica[] = await odgovor.json();
-        if (!controller.signal.aborted) {
-          setIgrice(lista.filter((igrica) => igrica.idKategorije === idKategorije && igrica.status === 'AKTIVNA'));
-        }
+        const lista = await aktivneIgrice(idKategorije!, controller.signal, pismo);
+        if (!controller.signal.aborted) setIgrice(lista);
       } catch {
         if (!controller.signal.aborted) setGreskaIgrica(true);
       }
@@ -213,25 +234,15 @@ export function KatalogKategorija() {
 
     void ucitajIgrice();
     return () => controller.abort();
-  }, [idKategorije, pokusaj]));
+  }, [idKategorije, pokusaj, pismo]));
 
   useFocusEffect(useCallback(() => {
     const controller = new AbortController();
-    setUcitavanje(true);
     setGreska(undefined);
 
     async function ucitaj() {
       try {
-        if (!katalogApi) {
-          setGreska('Podesi EXPO_PUBLIC_API_URL za pristup kategorijama.');
-          return;
-        }
-        const odgovor = await fetch(`${katalogApi}/kategorije`, {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        if (!odgovor.ok) throw new Error(`HTTP ${odgovor.status}`);
-        const lista: Kategorija[] = await odgovor.json();
+        const lista = await ucitajKategorije(controller.signal, pismo);
         if (!controller.signal.aborted) setKategorije(lista);
       } catch {
         if (!controller.signal.aborted) setGreska('Kategorije trenutno nisu dostupne.');
@@ -242,12 +253,12 @@ export function KatalogKategorija() {
 
     void ucitaj();
     return () => controller.abort();
-  }, [pokusaj]));
+  }, [pokusaj, pismo]));
 
   const stavke = kategorije.filter((stavka) => stavka.idNadkategorije === (kategorija?.id ?? null));
   if (glavniEkran) {
     const redniBroj = (naziv: string) => {
-      const indeks = redoslijedGlavnih.indexOf(naziv);
+      const indeks = redoslijedGlavnih.indexOf(kljuc(naziv));
       return indeks === -1 ? redoslijedGlavnih.length : indeks;
     };
     stavke.sort((prva, druga) => redniBroj(prva.naziv) - redniBroj(druga.naziv));
@@ -257,35 +268,24 @@ export function KatalogKategorija() {
   while (glavnaKategorija?.idNadkategorije != null) {
     glavnaKategorija = kategorijePoId.get(glavnaKategorija.idNadkategorije);
   }
-  const tema = teme.get(glavnaKategorija?.naziv ?? '') ?? osnovnaTema;
-  const bajke = kategorija?.naziv === 'Bajke';
+  const tema = teme.get(kljuc(glavnaKategorija?.naziv ?? '')) ?? osnovnaTema;
+  const bajke = kljuc(kategorija?.naziv ?? '') === 'Bajke';
   const plociceKategorija = stavke.map((stavka) => (
     <Plocica
       key={`kategorija-${stavka.id}`}
       naziv={stavka.naziv}
       tema={tema}
       glavniEkran={glavniEkran}
-      onPress={() => stavka.naziv === 'Čitanje bajki'
-  ? router.push('/bajka-citanje?probno=1')
-  : router.push({ pathname: './katalog-kategorija', params: { id: String(stavka.id) } })
-}
+      onPress={() => otvori(stavka.id)}
     />
   ));
-  const plociceIgrica = igrice?.map((igrica) => {
-    const status = igrica.status === 'NACRT' ? 'Nacrt' : igrica.status === 'AKTIVNA' ? 'Aktivna' :
-      igrica.status === 'NEAKTIVNA' ? 'Neaktivna' : igrica.status;
-    return (
-      <Plocica
-        key={`igrica-${igrica.id}`}
-        naziv={igrica.naziv}
-        tema={tema}
-        glavniEkran={false}
-        detalji={[status, igrica.opis].filter(Boolean).join(', ')}
-      />
-    );
-  }) ?? [];
+  const odabrana = igrice?.find(i => String(i.id) === igra);
+  const plociceIgrica = igrice?.map(i => (
+    <Plocica key={`igrica-${i.id}`} naziv={i.naziv} tema={tema} glavniEkran={false}
+      onPress={() => otvori(i.idKategorije, i.id)} />
+  )) ?? [];
   const brojKolona = tema.siroka ? 1 : 2;
-  const grupe = potkategorija ? [plociceIgrica] : [plociceKategorija, plociceIgrica];
+  const grupe = [plociceKategorija, plociceIgrica];
   const redovi = grupe.flatMap((plocice) =>
     Array.from({ length: Math.ceil(plocice.length / brojKolona) }, (_, indeks) =>
       plocice.slice(indeks * brojKolona, (indeks + 1) * brojKolona)));
@@ -294,16 +294,16 @@ export function KatalogKategorija() {
     <ImageBackground source={tema.pozadina} resizeMode="cover" style={styles.background}>
       <ScrollView contentContainerStyle={styles.sadrzaj}>
         <Text
-          accessibilityRole="header"
+          accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit
           style={[
             styles.naslov,
             { color: tema.naslov.boja, backgroundColor: tema.naslov.podloga,
-              textShadowColor: tema.naslov.sjena, paddingHorizontal: potkategorija ? 24 : tema.naslov.padding,
+              textShadowColor: tema.naslov.sjena, paddingHorizontal: 12,
               borderColor: tema.naslov.okvir, borderWidth: tema.naslov.okvir ? 2 : 0 },
             potkategorija && styles.naslovPotkategorije,
           ]}
         >
-          {kategorija?.naziv ?? 'Kategorije'}
+          {odabrana?.naziv ?? kategorija?.naziv ?? t('Kategorije')}
         </Text>
         {tema.ikona && <Image source={tema.ikona} style={[
           styles.ikonaKategorije,
@@ -317,20 +317,22 @@ export function KatalogKategorija() {
 
         <View style={styles.plocice}>
           {ucitavanje ? (
-            <ActivityIndicator accessibilityLabel="Učitavanje kategorija" size="large" color="#472c50" />
+            <ActivityIndicator accessibilityLabel={t('Učitavanje kategorija')} size="large" color="#472c50" />
           ) : greska ? (
             <View style={styles.poruka}>
-              <Text style={styles.tekst}>{greska}</Text>
+              <Text style={styles.tekst}>{t(greska)}</Text>
               <TouchableOpacity accessibilityRole="button" onPress={() => setPokusaj((broj) => broj + 1)}>
-                <Text style={styles.akcija}>Pokušaj ponovo</Text>
+                <Text style={styles.akcija}>{t('Pokušaj ponovo')}</Text>
               </TouchableOpacity>
             </View>
           ) : !glavniEkran && !kategorija ? (
-            <Text style={[styles.poruka, styles.tekst]}>Kategorija nije pronađena.</Text>
+            <Text style={[styles.poruka, styles.tekst]}>{t('Kategorija nije pronađena.')}</Text>
           ) : (
             <>
-              {kategorija?.opis ? <Text style={[styles.poruka, styles.tekst]}>{kategorija.opis}</Text> : null}
-              {redovi.map((red, indeks) => (
+              {odabrana ? <PregledIgrice key={odabrana.id} igrica={odabrana} /> :
+                igra && igrice ? <Text style={styles.tekst}>{t('Igrica više nije dostupna.')}</Text> :
+                !igra && kategorija?.opis ? <Text style={[styles.poruka, styles.tekst]}>{kategorija.opis}</Text> : null}
+              {!igra && redovi.map((red, indeks) => (
                 <View key={red[0].key} style={[
                   styles.red,
                   glavniEkran && styles.glavniRed,
@@ -342,32 +344,33 @@ export function KatalogKategorija() {
               ))}
               {greskaIgrica && kategorija ? (
                 <View style={styles.poruka}>
-                  <Text style={styles.tekst}>Igrice trenutno nisu dostupne.</Text>
+                  <Text style={styles.tekst}>{t('Igrice trenutno nisu dostupne.')}</Text>
                   <TouchableOpacity accessibilityRole="button" onPress={() => setPokusaj((broj) => broj + 1)}>
-                    <Text style={styles.akcija}>Pokušaj ponovo</Text>
+                    <Text style={styles.akcija}>{t('Pokušaj ponovo')}</Text>
                   </TouchableOpacity>
                 </View>
               ) : kategorija && !igrice ? (
-                <ActivityIndicator accessibilityLabel="Učitavanje igrica" color="#472c50" />
-              ) : redovi.length === 0 ? (
+                <ActivityIndicator accessibilityLabel={t('Učitavanje igrica')} color="#472c50" />
+              ) : !igra && redovi.length === 0 ? (
                 <Text style={[styles.poruka, styles.tekst]}>
-                  {glavniEkran ? 'Trenutno nema kategorija.' :
-                    !potkategorija ? 'Ova kategorija još nema potkategorija ni igrica.' :
-                      'U ovoj potkategoriji još nema igrica.'}
+                  {glavniEkran ? t('Trenutno nema kategorija.') :
+                    !potkategorija ? t('Ova kategorija još nema potkategorija ni igrica.') :
+                      t('U ovoj potkategoriji još nema igrica.')}
                 </Text>
               ) : null}
             </>
           )}
         </View>
       </ScrollView>
-      <TouchableOpacity style={styles.menuButton} accessibilityRole="button" accessibilityLabel="Početna" onPress={() => router.push('/')}>
+      <IzborPisma top={70} />
+      <TouchableOpacity style={styles.menuButton} accessibilityRole="button" accessibilityLabel={t('Početna')} onPress={() => router.push('/')}>
         <Image source={require('../../assets/images/menu.png')} style={styles.menuIcon} resizeMode="contain" />
       </TouchableOpacity>
       <TouchableOpacity
         style={styles.backButton}
         accessibilityRole="button"
-        accessibilityLabel="Nazad"
-        onPress={() => router.canGoBack() ? router.back() : router.replace(glavniEkran ? '/' : './katalog-kategorija')}
+        accessibilityLabel={t('Nazad')}
+        onPress={() => router.canGoBack() ? router.back() : router.replace(glavniEkran ? '/login' : { pathname: '/categories', params: profil })}
       >
         <Image source={require('../../assets/images/back.png')} style={styles.backIcon} resizeMode="contain" />
       </TouchableOpacity>
@@ -384,7 +387,7 @@ const styles = StyleSheet.create({
   backIcon: { width: 100, height: 50 },
   naslov: {
     marginTop: 150,
-    maxWidth: '98%',
+    width: 330, maxWidth: '98%', lineHeight: 48,
     paddingVertical: 5,
     borderRadius: 40,
     fontSize: 34,
@@ -403,7 +406,7 @@ const styles = StyleSheet.create({
   glavniRed: { gap: 15, marginBottom: 30 },
   sirokiRed: { marginBottom: 30 },
   zadnjiGlavniRed: { marginTop: -20 },
-  stavka: { alignItems: 'center', flexShrink: 1 },
+  stavka: { width: 140, alignItems: 'center', flexShrink: 1 },
   krug: {
     width: 130,
     height: 130,
@@ -418,14 +421,16 @@ const styles = StyleSheet.create({
   slovo: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 54 },
   oznaka: {
     marginTop: 3,
-    maxWidth: 150,
+    width: '100%',
+    height: 44,
+    lineHeight: 22,
     fontSize: 17,
     fontFamily: 'Baloo2_700Bold',
     textAlign: 'center',
     textShadowOffset: { width: 2, height: 1 },
     textShadowRadius: 3,
   },
-  oznakaUnutra: { marginLeft: 10, marginTop: 0, fontSize: 25 },
+  oznakaUnutra: { width: 155, lineHeight: 31, height: undefined, marginLeft: 10, marginTop: 0, fontSize: 25 },
   poruka: { backgroundColor: '#fff1e9', borderRadius: 16, padding: 14, maxWidth: '90%', marginBottom: 16 },
   tekst: { color: '#472c50', fontSize: 17, fontFamily: 'Baloo2_400Regular', textAlign: 'center' },
   akcija: { marginTop: 10, color: '#472c50', fontSize: 17, fontFamily: 'Baloo2_700Bold', textAlign: 'center' },

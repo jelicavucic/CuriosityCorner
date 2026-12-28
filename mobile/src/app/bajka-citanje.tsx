@@ -1,9 +1,11 @@
+import { Text } from '@/tekst';
+import { usePismo } from '@/pismo';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, FlatList, Image, ImageBackground, type NativeScrollEvent, type NativeSyntheticEvent,
-  ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View,
+  ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View,
 } from 'react-native';
 
 import { adresaFajla, type Bajka, izaberiApi, noviUUID } from '@/api/igre-api';
@@ -23,6 +25,7 @@ function AudioKontrola({ uri, pocetnaPozicija, onPozicija, zaustavljeno }: {
   zaustavljeno: boolean;
 }) {
   const izvor = useMemo(() => ({ uri }), [uri]);
+  const { t } = usePismo();
   const player = useAudioPlayer(izvor, { updateInterval: 500 });
   const status = useAudioPlayerStatus(player);
   const pokrenut = useRef(false);
@@ -73,18 +76,20 @@ function AudioKontrola({ uri, pocetnaPozicija, onPozicija, zaustavljeno }: {
   return (
     <TouchableOpacity accessibilityRole="button" style={styles.audio} onPress={() => void pritisnuto()}
       disabled={zaustavljeno}>
-      <Text style={styles.audioTekst}>{status.playing ? '⏸ Pauza' : '🔊 Slušaj bajku'}</Text>
+      <Text style={styles.audioTekst}>{status.playing ? t('⏸ Pauza') : t('🔊 Slušaj bajku')}</Text>
     </TouchableOpacity>
   );
 }
 
 export default function BajkaCitanjeScreen() {
   const { idPokusajaAktivnosti, probno } = useLocalSearchParams<{ idPokusajaAktivnosti?: string; probno?: string }>();
+  const { pismo, t } = usePismo();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const jeProbno = probno === '1';
   const idPokusaja = Number(idPokusajaAktivnosti ?? 0);
-  const api = useMemo(() => izaberiApi(jeProbno), [jeProbno]);
+  const prethodniId = useRef(idPokusaja);
+  const api = useMemo(() => izaberiApi(jeProbno, pismo), [jeProbno, pismo]);
 
   const [bajka, setBajka] = useState<Bajka>();
   const [ucitavanje, setUcitavanje] = useState(true);
@@ -106,6 +111,11 @@ export default function BajkaCitanjeScreen() {
     }
     let otkazano = false;
     setUcitavanje(true);
+    if (prethodniId.current !== idPokusaja) {
+      prethodniId.current = idPokusaja;
+      setBajka(undefined);
+      setIndeks(0);
+    }
     setGreska(undefined);
     api.bajka(idPokusaja)
       .then((podaci) => {
@@ -113,7 +123,11 @@ export default function BajkaCitanjeScreen() {
         setBajka(podaci);
         setZavrseno(podaci.zavrseno);
       })
-      .catch((e) => { if (!otkazano) setGreska(e instanceof Error ? e.message : 'Učitavanje nije uspjelo.'); })
+      .catch((e) => {
+        if (otkazano) return;
+        setBajka(undefined);
+        setGreska(e instanceof Error ? e.message : 'Učitavanje nije uspjelo.');
+      })
       .finally(() => { if (!otkazano) setUcitavanje(false); });
     return () => { otkazano = true; };
   }, [api, idPokusaja, jeProbno, pokusaj]);
@@ -123,6 +137,14 @@ export default function BajkaCitanjeScreen() {
     const tekstStranice = podijeliNaStranice(bajka.tekst, znakovaPoStranici(width, height, VELICINA_FONTA, VISINA_REDA));
     return [{ vrsta: 'naslovna' }, ...tekstStranice.map((tekst) => ({ vrsta: 'tekst' as const, tekst }))];
   }, [bajka, width, height]);
+
+  useEffect(() => {
+    if (stranice.length && indeks >= stranice.length) {
+      const zadnja = stranice.length - 1;
+      setIndeks(zadnja);
+      lista.current?.scrollToIndex({ index: zadnja, animated: false });
+    }
+  }, [indeks, stranice.length]);
 
   const idiNa = useCallback((novi: number) => {
     const granicni = Math.min(Math.max(novi, 0), stranice.length - 1);
@@ -165,9 +187,9 @@ export default function BajkaCitanjeScreen() {
           {item.vrsta === 'naslovna' ? (
             <>
               {naslovnaSlika && <Image source={{ uri: naslovnaSlika }} style={styles.naslovnaSlika}
-                resizeMode="contain" accessibilityLabel="Naslovna slika bajke" />}
+                resizeMode="contain" accessibilityLabel={t('Naslovna slika bajke')} />}
               <Text accessibilityRole="header" style={styles.naslovBajke}>{bajka?.naslov}</Text>
-              <Text style={styles.savjet}>Prevuci prstom ulijevo za sljedeću stranicu.</Text>
+              <Text style={styles.savjet}>{t('Prevuci prstom ulijevo za sljedeću stranicu.')}</Text>
             </>
           ) : (
             <Text style={styles.tekstBajke}>{item.tekst}</Text>
@@ -179,22 +201,22 @@ export default function BajkaCitanjeScreen() {
 
   return (
     <ImageBackground source={require('../../assets/images/pozadinaBajke.png')} resizeMode="cover" style={styles.background}>
-      <NavigacijaIgre />
+      <NavigacijaIgre disabled={saljem} />
       <View style={styles.zaglavlje}>
-        {jeProbno && <Text style={styles.probno}>Probni podaci</Text>}
+        {jeProbno && <Text style={styles.probno}>{t('Probni podaci')}</Text>}
         {audioUri && (
           <AudioKontrola uri={audioUri} pocetnaPozicija={bajka?.posljednjaPozicijaSekunde ?? 0}
             onPozicija={spremiPoziciju} zaustavljeno={zavrseno} />
         )}
       </View>
 
-      {ucitavanje ? (
-        <ActivityIndicator accessibilityLabel="Učitavanje" size="large" color="#472c50" style={styles.razmak} />
+      {ucitavanje && !bajka ? (
+        <ActivityIndicator accessibilityLabel={t('Učitavanje')} size="large" color="#472c50" style={styles.razmak} />
       ) : !bajka ? (
         <View style={[styles.poruka, styles.razmak]}>
-          <Text style={styles.tekst}>{greska ?? 'Bajka trenutno nije dostupna.'}</Text>
+          <Text style={styles.tekst}>{t(greska ?? 'Bajka trenutno nije dostupna.')}</Text>
           <TouchableOpacity accessibilityRole="button" onPress={() => setPokusaj((n) => n + 1)}>
-            <Text style={styles.akcija}>Pokušaj ponovo</Text>
+            <Text style={styles.akcija}>{t('Pokušaj ponovo')}</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -216,34 +238,34 @@ export default function BajkaCitanjeScreen() {
           <View style={styles.traka}>
             <TouchableOpacity accessibilityRole="button" disabled={indeks === 0} onPress={() => idiNa(indeks - 1)}
               style={[styles.dugme, indeks === 0 && styles.dugmeOnemoguceno]}>
-              <Text style={styles.dugmeTekst}>Prethodna</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={styles.dugmeTekst}>{t('Prethodna')}</Text>
             </TouchableOpacity>
-            <Text style={styles.brojStranice} accessibilityLiveRegion="polite">
-              {indeks + 1} od {stranice.length}
+            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.brojStranice} accessibilityLiveRegion="polite">
+              {indeks + 1}{t(' od ')}{stranice.length}
             </Text>
             {naZadnjoj ? (
               <TouchableOpacity accessibilityRole="button" disabled={saljem || zavrseno} onPress={() => void zavrsi()}
                 style={[styles.dugme, styles.dugmeZavrsi, (saljem || zavrseno) && styles.dugmeOnemoguceno]}>
-                <Text style={styles.dugmeTekst}>{zavrseno ? 'Završeno' : 'Završi'}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={styles.dugmeTekst}>{zavrseno ? t('Završeno') : t('Završi')}</Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity accessibilityRole="button" onPress={() => idiNa(indeks + 1)} style={styles.dugme}>
-                <Text style={styles.dugmeTekst}>Sljedeća</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={styles.dugmeTekst}>{t('Sljedeća')}</Text>
               </TouchableOpacity>
             )}
           </View>
-          {greskaZavrsetka && <Text style={[styles.tekst, styles.greskaZavrsetka]}>{greskaZavrsetka}</Text>}
+          {greskaZavrsetka && <Text style={[styles.tekst, styles.greskaZavrsetka]}>{t(greskaZavrsetka)}</Text>}
         </>
       )}
 
       {zavrseno && bodovi !== undefined && (
         <View style={styles.zastor} accessibilityViewIsModal>
           <View style={styles.cestitka}>
-            <Text style={styles.cestitkaNaslov}>Bravo!</Text>
-            <Text style={styles.tekst}>Pročitao si bajku i osvojio {bodovi} bodova.</Text>
+            <Text style={styles.cestitkaNaslov}>{t('Bravo!')}</Text>
+            <Text style={styles.tekst}>{t('Pročitao si bajku i osvojio ')}{bodovi}{t(' bodova.')}</Text>
             <TouchableOpacity accessibilityRole="button" style={styles.dugme}
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-              <Text style={styles.dugmeTekst}>Nastavi</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={styles.dugmeTekst}>{t('Nastavi')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -255,9 +277,9 @@ export default function BajkaCitanjeScreen() {
 const styles = StyleSheet.create({
   background: { flex: 1, width: '100%', height: '100%' },
   zaglavlje: { marginTop: 140, alignItems: 'center', minHeight: 56, gap: 4 },
-  probno: { color: '#472c50', fontFamily: 'Baloo2_400Regular', fontSize: 14 },
-  audio: { backgroundColor: '#F2F58C', borderRadius: 30, borderWidth: 2, borderColor: '#33d3b3', paddingVertical: 8, paddingHorizontal: 24 },
-  audioTekst: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 20 },
+  probno: { lineHeight: 20, color: '#472c50', fontFamily: 'Baloo2_400Regular', fontSize: 14 },
+  audio: { width: 210, alignItems: 'center', backgroundColor: '#F2F58C', borderRadius: 30, borderWidth: 2, borderColor: '#33d3b3', paddingVertical: 8, paddingHorizontal: 24 },
+  audioTekst: { lineHeight: 28, color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 20 },
   razmak: { marginTop: 40 },
   lista: { flex: 1 },
   stranica: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 12 },
@@ -270,11 +292,11 @@ const styles = StyleSheet.create({
   savjet: { marginTop: 12, color: '#60646C', fontFamily: 'Baloo2_400Regular', fontSize: 16, textAlign: 'center' },
   tekstBajke: { color: '#472c50', fontFamily: 'Baloo2_400Regular', fontSize: VELICINA_FONTA, lineHeight: VISINA_REDA },
   traka: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 28, paddingTop: 8 },
-  dugme: { backgroundColor: '#f48794', borderRadius: 30, paddingVertical: 10, paddingHorizontal: 18, minWidth: 110, alignItems: 'center' },
+  dugme: { backgroundColor: '#f48794', borderRadius: 30, paddingVertical: 10, paddingHorizontal: 4, width: '36%', maxWidth: 150, alignItems: 'center' },
   dugmeZavrsi: { backgroundColor: '#33a95a' },
   dugmeOnemoguceno: { opacity: 0.35 },
-  dugmeTekst: { color: '#fff', fontFamily: 'Baloo2_700Bold', fontSize: 20 },
-  brojStranice: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 22, backgroundColor: '#F2F58C', borderRadius: 20, paddingHorizontal: 14 },
+  dugmeTekst: { lineHeight: 28, color: '#fff', fontFamily: 'Baloo2_700Bold', fontSize: 20 },
+  brojStranice: { color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 22, backgroundColor: '#F2F58C', borderRadius: 20, width: '26%', textAlign: 'center', lineHeight: 32 },
   poruka: { backgroundColor: '#fff1e9', borderRadius: 16, padding: 14, maxWidth: '90%', alignSelf: 'center' },
   tekst: { color: '#472c50', fontSize: 18, fontFamily: 'Baloo2_400Regular', textAlign: 'center' },
   akcija: { marginTop: 10, color: '#472c50', fontSize: 18, fontFamily: 'Baloo2_700Bold', textAlign: 'center' },

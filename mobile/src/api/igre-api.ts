@@ -1,3 +1,4 @@
+import type { Pismo } from '../pismo';
 import { zaglavljaZaCitanje, zaglavljaZaUpis } from './sesija';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
@@ -113,17 +114,17 @@ async function zahtjev<T>(metoda: 'GET' | 'POST' | 'PUT', putanja: string, tijel
 
 const pokusaj = (id: number) => `/pokusaji-aktivnosti/${id}`;
 
-export const stvarniApi: IgreApi = {
-  slaganjeSlova: (id) => sPonavljanjem(() => zahtjev('GET', `${pokusaj(id)}/slaganje-slova`)),
+const stvarniApi = (pismo: Pismo): IgreApi => ({
+  slaganjeSlova: (id) => sPonavljanjem(() => zahtjev('GET', `${pokusaj(id)}/slaganje-slova?pismo=${pismo}`)),
   posaljiSlovo: (id, pozicija, izabraniZnak, idZahtjeva) =>
-    sPonavljanjem(() => zahtjev('POST', `${pokusaj(id)}/slova`, { idZahtjeva, pozicija, izabraniZnak })),
-  bajka: (id) => sPonavljanjem(() => zahtjev('GET', `${pokusaj(id)}/bajka`)),
+    sPonavljanjem(() => zahtjev('POST', `${pokusaj(id)}/slova?pismo=${pismo}`, { idZahtjeva, pozicija, izabraniZnak })),
+  bajka: (id) => sPonavljanjem(() => zahtjev('GET', `${pokusaj(id)}/bajka?pismo=${pismo}`)),
   spremiPoziciju: async (id, sekunde) => {
     await zahtjev('PUT', `${pokusaj(id)}/pregled-bajke`, { posljednjaPozicijaSekunde: Math.max(0, Math.floor(sekunde)) });
   },
   zavrsiBajku: (id, idZahtjeva) =>
     sPonavljanjem(() => zahtjev('POST', `${pokusaj(id)}/zavrsetak-bajke`, { idZahtjeva })),
-};
+});
 
 // ---------------------------------------------------------------------------------------------
 // Probni podaci: isti oblik odgovora i ista pravila kao backend, bez servera i prijave.
@@ -131,7 +132,7 @@ export const stvarniApi: IgreApi = {
 // ---------------------------------------------------------------------------------------------
 const MAKSIMUM_BODOVA = 10;
 const PROBNO_SLOVA = ['M', 'A', 'Č', 'K', 'A'];
-const probnoStanje = { potvrdjena: new Map<number, string>(), bodovi: 0, pozicijaBajke: 0, bajkaZavrsena: false };
+const probnoStanje = { potvrdjena: new Set<number>(), bodovi: 0, pozicijaBajke: 0, bajkaZavrsena: false };
 
 const PROBNA_BAJKA =
   'Jednom davno, u šumi punoj zelenih drveća, živio je mali medo po imenu Medo Miško. ' +
@@ -142,50 +143,61 @@ const PROBNA_BAJKA =
   'Zeko je poskočio od sreće, a medo se toplo nasmijao.\n\n' +
   'Od tog dana medo i zeko postali su najbolji prijatelji. Kraj.';
 
+const PROBNA_BAJKA_CIR =
+  'Једном давно, у шуми пуној зелених дрвећа, живио је мали медо по имену Медо Мишко. ' +
+  'Свако јутро би изашао из своје јазбине и поздравио сунце.\n\n' +
+  'Једног дана Мишко је наишао на малог зеца који је плакао под храстом. "Зашто плачеш?" упитао је медо. ' +
+  '"Изгубио сам своју мркву", шмрцнуо је зеко. Медо се насмијешио и рекао: "Тражит ћемо је заједно."\n\n' +
+  'Заједно су претражили ливаду, поток и брежуљак. На крају су нашли мркву у високој трави. ' +
+  'Зеко је поскочио од среће, а медо се топло насмијао.\n\n' +
+  'Од тог дана медо и зеко постали су најбољи пријатељи. Крај.';
+
 const odgodi = <T,>(vrijednost: T) => pauza(250).then(() => vrijednost);
 
-export const probniApi: IgreApi = {
-  slaganjeSlova: () => odgodi({
-    brojSlova: PROBNO_SLOVA.length,
-    duzineRijeci: [PROBNO_SLOVA.length],
-    ponudjenaSlova: ['K', 'A', 'M', 'A', 'Č'],
-    putanjaSlike: null,
-    potvrdjenaSlova: potvrdjenaIzProbnog(),
-  }),
-  posaljiSlovo: async (_id, pozicija, znak, idZahtjeva) => {
-    await pauza(250);
-    if (pozicija < 0 || pozicija >= PROBNO_SLOVA.length) throw new ApiGreska(400, 'Pozicija ne postoji u ciljnom tekstu.');
-    const tacno = PROBNO_SLOVA[pozicija] === znak.toUpperCase();
-    let dodijeljeni = 0;
-    if (tacno && !probnoStanje.potvrdjena.has(pozicija)) {
-      const k = probnoStanje.potvrdjena.size + 1;
-      const n = PROBNO_SLOVA.length;
-      dodijeljeni = Math.floor((MAKSIMUM_BODOVA * k) / n) - Math.floor((MAKSIMUM_BODOVA * (k - 1)) / n);
-      probnoStanje.potvrdjena.set(pozicija, znak.toUpperCase());
-    }
-    probnoStanje.bodovi += dodijeljeni;
-    return {
-      idZahtjeva, vrsta: 'slova', sadrzaj: `${pozicija}:${znak}`, tacno,
-      dodijeljeniBodovi: dodijeljeni, osvojeniBodovi: probnoStanje.bodovi,
-      zavrsena: probnoStanje.potvrdjena.size === PROBNO_SLOVA.length,
+const probniApi = (pismo: Pismo): IgreApi => {
+  const slova = pismo === 'cirilica' ? [...'МАЧКА'] : PROBNO_SLOVA;
+  const potvrdjenaIzProbnog = () => [...probnoStanje.potvrdjena].sort((a, b) => a - b)
+    .map(pozicija => ({ pozicija, znak: slova[pozicija] }));
+  return {
+    slaganjeSlova: () => odgodi({
+      brojSlova: PROBNO_SLOVA.length,
+      duzineRijeci: [PROBNO_SLOVA.length],
+      ponudjenaSlova: [3, 1, 0, 4, 2].map(i => slova[i]),
+      putanjaSlike: null,
       potvrdjenaSlova: potvrdjenaIzProbnog(),
-    };
-  },
-  bajka: () => odgodi({
-    naslov: 'Medo i zeko', tekst: PROBNA_BAJKA, putanjaNaslovneSlike: null, putanjaAudioZapisa: null,
-    posljednjaPozicijaSekunde: probnoStanje.pozicijaBajke, zavrseno: probnoStanje.bajkaZavrsena,
-  }),
-  spremiPoziciju: async (_id, sekunde) => { probnoStanje.pozicijaBajke = Math.floor(sekunde); },
-  zavrsiBajku: async (_id, idZahtjeva) => {
-    await pauza(250);
-    probnoStanje.bajkaZavrsena = true;
-    return { idZahtjeva, tacno: true, dodijeljeniBodovi: MAKSIMUM_BODOVA, osvojeniBodovi: MAKSIMUM_BODOVA, zavrsena: true };
-  },
+    }),
+    posaljiSlovo: async (_id, pozicija, znak, idZahtjeva) => {
+      await pauza(250);
+      if (pozicija < 0 || pozicija >= PROBNO_SLOVA.length) throw new ApiGreska(400, 'Pozicija ne postoji u ciljnom tekstu.');
+      const tacno = slova[pozicija] === znak.toUpperCase();
+      let dodijeljeni = 0;
+      if (tacno && !probnoStanje.potvrdjena.has(pozicija)) {
+        const k = probnoStanje.potvrdjena.size + 1;
+        const n = PROBNO_SLOVA.length;
+        dodijeljeni = Math.floor((MAKSIMUM_BODOVA * k) / n) - Math.floor((MAKSIMUM_BODOVA * (k - 1)) / n);
+        probnoStanje.potvrdjena.add(pozicija);
+      }
+      probnoStanje.bodovi += dodijeljeni;
+      return {
+        idZahtjeva, vrsta: 'slova', sadrzaj: `${pozicija}:${znak}`, tacno,
+        dodijeljeniBodovi: dodijeljeni, osvojeniBodovi: probnoStanje.bodovi,
+        zavrsena: probnoStanje.potvrdjena.size === PROBNO_SLOVA.length,
+        potvrdjenaSlova: potvrdjenaIzProbnog(),
+      };
+    },
+    bajka: () => odgodi({
+      naslov: pismo === 'cirilica' ? 'Медо и зеко' : 'Medo i zeko',
+      tekst: pismo === 'cirilica' ? PROBNA_BAJKA_CIR : PROBNA_BAJKA, putanjaNaslovneSlike: null, putanjaAudioZapisa: null,
+      posljednjaPozicijaSekunde: probnoStanje.pozicijaBajke, zavrseno: probnoStanje.bajkaZavrsena,
+    }),
+    spremiPoziciju: async (_id, sekunde) => { probnoStanje.pozicijaBajke = Math.floor(sekunde); },
+    zavrsiBajku: async (_id, idZahtjeva) => {
+      await pauza(250);
+      probnoStanje.bajkaZavrsena = true;
+      return { idZahtjeva, tacno: true, dodijeljeniBodovi: MAKSIMUM_BODOVA, osvojeniBodovi: MAKSIMUM_BODOVA, zavrsena: true };
+    },
+  };
 };
 
-function potvrdjenaIzProbnog(): PotvrdjenoSlovo[] {
-  return [...probnoStanje.potvrdjena.entries()].sort((a, b) => a[0] - b[0])
-    .map(([pozicija, znak]) => ({ pozicija, znak }));
-}
-
-export const izaberiApi = (probno: boolean): IgreApi => (probno ? probniApi : stvarniApi);
+export const izaberiApi = (probno: boolean, pismo: Pismo): IgreApi =>
+  probno ? probniApi(pismo) : stvarniApi(pismo);

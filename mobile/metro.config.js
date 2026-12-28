@@ -2,12 +2,15 @@ const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
 const katalogRute = new Map([
+  ['/katalog-api/nivoi', '/api/nivoi'],
   ['/katalog-api/kategorije', '/api/kategorije'],
   ['/katalog-api/igrice', '/api/igrice'],
 ]);
 
 config.server.enhanceMiddleware = (middleware) => async (request, response, next) => {
-  const katalog = request.method === 'GET' && katalogRute.get(request.url);
+  const [ruta, upit] = request.url.split('?');
+  const katalogRuta = request.method === 'GET' && katalogRute.get(ruta);
+  const katalog = katalogRuta && katalogRuta + (/^pismo=(latinica|cirilica)$/.test(upit) ? '?' + upit : '');
   const mobilna = /^\/mobilni-api(\/api\/(?:auth\/(?:csrf|session|login|logout)|registracija\/email\/(?:posalji-kod|potvrdi-kod)|igraci(?:\/\d+\/avatar)?))$/.exec(request.url);
   const putanja = katalog || mobilna?.[1];
   if (!putanja) {
