@@ -1,10 +1,13 @@
+import { Text, TextInput } from '@/tekst';
+import { IzborPisma, usePismo } from '@/pismo';
 ﻿import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { apiUrl, mobilniApi } from '../mobilni-api';
 
 export default function SignUpFirst() {
+  const { t } = usePismo();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [lozinka, setLozinka] = useState('');
@@ -81,47 +84,48 @@ export default function SignUpFirst() {
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.navigation}>
-        <TouchableOpacity style={styles.menuButton} accessibilityRole="button" accessibilityLabel="Meni"
+        <IzborPisma top={5} />
+        <TouchableOpacity style={styles.menuButton} accessibilityRole="button" accessibilityLabel={t('Meni')}
           onPress={() => router.navigate('/')}>
           <Image source={require('../../assets/images/menu.png')} style={styles.menuIcon} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.backButton} accessibilityRole="button" accessibilityLabel="Nazad"
+        <TouchableOpacity style={styles.backButton} accessibilityRole="button" accessibilityLabel={t('Nazad')}
           onPress={() => router.canGoBack() ? router.back() : router.replace('/')}>
           <Image source={require('../../assets/images/back.png')} style={styles.backIcon} />
         </TouchableOpacity>
       </View>
 
       <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.title}>
-          {potvrda ? 'Potvrdi e-mail' : 'Dobrodošli!'}
+        <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={styles.title}>
+          {potvrda ? t('Potvrdi e-mail') : t('Dobrodošli!')}
         </Text>
 
         {potvrda ? (
           <>
-            <Text style={styles.message}>Kod je poslan na {email.trim()}.</Text>
-            <Text style={styles.label}>Pristupni kod</Text>
-            <TextInput accessibilityLabel="Pristupni kod" style={styles.input} value={kod}
+            <Text style={styles.message}>{t('Kod je poslan na ')}{email.trim()}.</Text>
+            <Text style={styles.label}>{t('Pristupni kod')}</Text>
+            <TextInput accessibilityLabel={t('Pristupni kod')} style={styles.input} value={kod}
               onChangeText={(tekst) => setKod(tekst.replace(/\D/g, '').slice(0, 6))}
               keyboardType="number-pad" autoComplete="one-time-code" editable={!saljeSe} />
           </>
         ) : (
           <>
-            <Text style={styles.label}>Unesi E-email:</Text>
-            <TextInput accessibilityLabel="E-mail" style={styles.input} value={email}
+            <Text style={styles.label}>{t('Unesi e-mail:')}</Text>
+            <TextInput accessibilityLabel={t('E-mail')} style={styles.input} value={email}
               onChangeText={setEmail} keyboardType="email-address" autoComplete="email"
               autoCapitalize="none" autoCorrect={false} maxLength={255} editable={!saljeSe} />
-            <Text style={styles.label}>Unesi lozinku: </Text>
-            <TextInput accessibilityLabel="Lozinka" style={styles.input} value={lozinka}
+            <Text style={styles.label}>{t('Unesi lozinku: ')}</Text>
+            <TextInput accessibilityLabel={t('Lozinka')} style={styles.input} value={lozinka}
               onChangeText={setLozinka} secureTextEntry autoComplete="new-password"
               maxLength={72} editable={!saljeSe} />
           </>
         )}
 
-        {!!greska && <Text accessibilityRole="alert" style={styles.message}>{greska}</Text>}
+        {!!greska && <Text accessibilityRole="alert" style={styles.message}>{t(greska)}</Text>}
         <TouchableOpacity accessibilityRole="button" style={[styles.button, saljeSe && styles.disabled]}
           onPress={nastavi} disabled={saljeSe}>
           <Text style={styles.buttonText}>
-            {saljeSe ? 'Pričekaj…' : potvrda ? 'Kreiraj nalog' : 'Registruj se'}
+            {saljeSe ? t('Pričekaj…') : potvrda ? t('Kreiraj nalog') : t('Registruj se')}
           </Text>
         </TouchableOpacity>
 
@@ -132,7 +136,7 @@ export default function SignUpFirst() {
               setKod('');
               setGreska('');
             }}>
-            <Text style={styles.link}>Zatraži novi kod ili promijeni e-mail</Text>
+            <Text style={styles.link}>{t('Zatraži novi kod ili promijeni e-mail')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -162,11 +166,12 @@ const styles = StyleSheet.create({
     padding: 40,
     height:700,
   },
-  title: { fontFamily: 'Baloo2_700Bold', fontSize: 30, color: '#1e594f', textAlign: 'center', marginBottom: 20, textShadowColor: '#c6dfed', 
+  title: { lineHeight: 42, fontFamily: 'Baloo2_700Bold', fontSize: 30, color: '#1e594f', textAlign: 'center', marginBottom: 20, textShadowColor: '#c6dfed',
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 2, },
-  label: { fontFamily: 'Baloo2_700Bold', color: '#F4A261', marginBottom: 1, paddingLeft:9, },
+  label: { lineHeight: 20, fontFamily: 'Baloo2_700Bold', color: '#F4A261', marginBottom: 1, paddingLeft:9, },
   input: {
+    lineHeight: 20,
     backgroundColor: '#C2EFEC',
     borderRadius: 40,
     paddingHorizontal: 30,
@@ -179,8 +184,9 @@ const styles = StyleSheet.create({
     width: 290,
     marginLeft: -15,
   },
-  message: { fontFamily: 'Baloo2_400Regular', color: '#782744', textAlign: 'center', marginBottom: 12 },
+  message: { lineHeight: 20, fontFamily: 'Baloo2_400Regular', color: '#782744', textAlign: 'center', marginBottom: 12 },
   button: {
+    width: 175, alignItems: 'center',
     backgroundColor: '#C2EFEC',
     borderColor: '#1e594f',
     borderWidth: 2,
@@ -190,7 +196,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginTop: 47,
   },
-  buttonText: { fontFamily: 'Baloo2_700Bold', color: '#F4A261', fontSize: 17 },
+  buttonText: { lineHeight: 24, fontFamily: 'Baloo2_700Bold', color: '#F4A261', fontSize: 17 },
   disabled: { opacity: 0.6 },
-  link: { fontFamily: 'Baloo2_700Bold', color: '#782744', textAlign: 'center', marginTop: 12 },
+  link: { lineHeight: 20, fontFamily: 'Baloo2_700Bold', color: '#782744', textAlign: 'center', marginTop: 12 },
 });

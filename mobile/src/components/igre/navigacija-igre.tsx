@@ -1,16 +1,19 @@
+import { IzborPisma, usePismo } from '@/pismo';
 import { useRouter } from 'expo-router';
 import { Image, StyleSheet, TouchableOpacity } from 'react-native';
 
 /** Dugmad Početna i Nazad, isti položaj i slike kao na ostalim ekranima. */
-export function NavigacijaIgre() {
+export function NavigacijaIgre({ disabled = false }) {
+  const { t } = usePismo();
   const router = useRouter();
   return (
     <>
-      <TouchableOpacity style={styles.menuButton} accessibilityRole="button" accessibilityLabel="Početna"
+      <IzborPisma disabled={disabled} />
+      <TouchableOpacity style={styles.menuButton} accessibilityRole="button" accessibilityLabel={t('Početna')}
         onPress={() => router.push('/')}>
         <Image source={require('../../../assets/images/menu.png')} style={styles.menuIcon} resizeMode="contain" />
       </TouchableOpacity>
-      <TouchableOpacity style={styles.backButton} accessibilityRole="button" accessibilityLabel="Nazad"
+      <TouchableOpacity style={styles.backButton} accessibilityRole="button" accessibilityLabel={t('Nazad')}
         onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
         <Image source={require('../../../assets/images/back.png')} style={styles.backIcon} resizeMode="contain" />
       </TouchableOpacity>

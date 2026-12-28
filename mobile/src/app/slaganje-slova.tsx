@@ -1,7 +1,9 @@
+import { Text } from '@/tekst';
+import { usePismo } from '@/pismo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Image, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity,
+  ActivityIndicator, Image, ImageBackground, ScrollView, StyleSheet, TouchableOpacity,
   useWindowDimensions, View,
 } from 'react-native';
 
@@ -20,11 +22,13 @@ function iskoristenePlocice(ponudjena: string[], potvrdjena: PotvrdjenoSlovo[]):
 
 export default function SlaganjeSlovaScreen() {
   const { idPokusajaAktivnosti, probno } = useLocalSearchParams<{ idPokusajaAktivnosti?: string; probno?: string }>();
+  const { pismo, t } = usePismo();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const jeProbno = probno === '1';
   const idPokusaja = Number(idPokusajaAktivnosti ?? 0);
-  const api = useMemo(() => izaberiApi(jeProbno), [jeProbno]);
+  const prethodniId = useRef(idPokusaja);
+  const api = useMemo(() => izaberiApi(jeProbno, pismo), [jeProbno, pismo]);
 
   const [igra, setIgra] = useState<SlaganjeSlova>();
   const [potvrdjena, setPotvrdjena] = useState<PotvrdjenoSlovo[]>([]);
@@ -49,6 +53,11 @@ export default function SlaganjeSlovaScreen() {
     }
     let otkazano = false;
     setUcitavanje(true);
+    if (prethodniId.current !== idPokusaja) {
+      prethodniId.current = idPokusaja;
+      setIgra(undefined);
+      setOdabrana(null);
+    }
     setGreska(undefined);
     api.slaganjeSlova(idPokusaja)
       .then((podaci) => {
@@ -57,7 +66,11 @@ export default function SlaganjeSlovaScreen() {
         setPotvrdjena(podaci.potvrdjenaSlova);
         setZavrseno(podaci.potvrdjenaSlova.length >= podaci.brojSlova);
       })
-      .catch((e) => { if (!otkazano) setGreska(e instanceof Error ? e.message : 'Učitavanje nije uspjelo.'); })
+      .catch((e) => {
+        if (otkazano) return;
+        setIgra(undefined);
+        setGreska(e instanceof Error ? e.message : 'Učitavanje nije uspjelo.');
+      })
       .finally(() => { if (!otkazano) setUcitavanje(false); });
     return () => { otkazano = true; };
   }, [api, idPokusaja, jeProbno, pokusaj]);
@@ -114,25 +127,25 @@ export default function SlaganjeSlovaScreen() {
 
   return (
     <ImageBackground source={require('../../assets/images/pozadinaABC.png')} resizeMode="cover" style={styles.background}>
-      <NavigacijaIgre />
+      <NavigacijaIgre disabled={saljem} />
       <ScrollView contentContainerStyle={styles.sadrzaj}>
-        <Text accessibilityRole="header" style={styles.naslov}>Složi riječ</Text>
-        {jeProbno && <Text style={styles.probno}>Probni podaci</Text>}
+        <Text accessibilityRole="header" style={styles.naslov}>{t('Složi riječ')}</Text>
+        {jeProbno && <Text style={styles.probno}>{t('Probni podaci')}</Text>}
 
-        {ucitavanje ? (
-          <ActivityIndicator accessibilityLabel="Učitavanje" size="large" color="#472c50" style={styles.razmak} />
+        {ucitavanje && !igra ? (
+          <ActivityIndicator accessibilityLabel={t('Učitavanje')} size="large" color="#472c50" style={styles.razmak} />
         ) : !igra ? (
           <View style={styles.poruka}>
-            <Text style={styles.tekst}>{greska ?? 'Igra trenutno nije dostupna.'}</Text>
+            <Text style={styles.tekst}>{t(greska ?? 'Igra trenutno nije dostupna.')}</Text>
             <TouchableOpacity accessibilityRole="button" onPress={() => setPokusaj((n) => n + 1)}>
-              <Text style={styles.akcija}>Pokušaj ponovo</Text>
+              <Text style={styles.akcija}>{t('Pokušaj ponovo')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
             {slika && <Image source={{ uri: slika }} style={styles.slika} resizeMode="contain"
-              accessibilityLabel="Slika uz riječ" />}
-            <Text style={styles.bodovi} accessibilityLiveRegion="polite">Bodovi: {bodovi}</Text>
+              accessibilityLabel={t('Slika uz riječ')} />}
+            <Text style={styles.bodovi} accessibilityLiveRegion="polite">{t('Bodovi: ')}{bodovi}</Text>
 
             <View style={styles.polja}>
               {redovi.map((pozicije, red) => (
@@ -141,9 +154,9 @@ export default function SlaganjeSlovaScreen() {
                     const znak = popunjene.get(pozicija);
                     const jeAktivno = pozicija === aktivna && !zavrseno;
                     return (
-                      <TouchableOpacity key={pozicija} disabled={znak !== undefined || zavrseno}
+                      <TouchableOpacity key={pozicija} disabled={ucitavanje || znak !== undefined || zavrseno}
                         accessibilityRole="button"
-                        accessibilityLabel={znak ? `Polje ${pozicija + 1}: ${znak}` : `Prazno polje ${pozicija + 1}`}
+                        accessibilityLabel={znak ? `${t('Polje')} ${pozicija + 1}: ${znak}` : `${t('Prazno polje')} ${pozicija + 1}`}
                         onPress={() => setOdabrana(pozicija)}
                         style={[styles.polje, { width: velicinaPolja, height: velicinaPolja + 6 },
                           znak !== undefined && styles.poljePuno, jeAktivno && styles.poljeAktivno]}>
@@ -157,7 +170,7 @@ export default function SlaganjeSlovaScreen() {
 
             {greska && (
               <View style={styles.poruka} accessibilityRole="alert">
-                <Text style={styles.tekst}>{greska}</Text>
+                <Text style={styles.tekst}>{t(greska)}</Text>
               </View>
             )}
 
@@ -165,8 +178,8 @@ export default function SlaganjeSlovaScreen() {
               {igra.ponudjenaSlova.map((znak, indeks) => {
                 const iskoristena = iskoristene.has(indeks);
                 return (
-                  <TouchableOpacity key={indeks} disabled={iskoristena || saljem || zavrseno}
-                    accessibilityRole="button" accessibilityLabel={`Slovo ${znak}`}
+                  <TouchableOpacity key={indeks} disabled={ucitavanje || iskoristena || saljem || zavrseno}
+                    accessibilityRole="button" accessibilityLabel={`${t('Slovo')} ${znak}`}
                     accessibilityState={{ disabled: iskoristena }}
                     onPress={() => void izaberiPlocicu(indeks)}
                     style={[styles.plocica, iskoristena && styles.plocicaIskoristena,
@@ -183,11 +196,11 @@ export default function SlaganjeSlovaScreen() {
       {zavrseno && (
         <View style={styles.zastor} accessibilityViewIsModal>
           <View style={styles.cestitka}>
-            <Text style={styles.cestitkaNaslov}>Bravo!</Text>
-            <Text style={styles.tekst}>Složio si riječ i osvojio {bodovi} bodova.</Text>
+            <Text style={styles.cestitkaNaslov}>{t('Bravo!')}</Text>
+            <Text style={styles.tekst}>{t('Složio si riječ i osvojio ')}{bodovi}{t(' bodova.')}</Text>
             <TouchableOpacity accessibilityRole="button" style={styles.dugme}
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-              <Text style={styles.dugmeTekst}>Nastavi</Text>
+              <Text style={styles.dugmeTekst}>{t('Nastavi')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -200,15 +213,15 @@ const styles = StyleSheet.create({
   background: { flex: 1, width: '100%', height: '100%' },
   sadrzaj: { alignItems: 'center', paddingBottom: 48, paddingHorizontal: 16 },
   naslov: {
-    marginTop: 150, paddingVertical: 5, paddingHorizontal: 60, borderRadius: 40, borderWidth: 2,
+    marginTop: 150, paddingVertical: 5, width: 300, maxWidth: '100%', textAlign: 'center', lineHeight: 48, borderRadius: 40, borderWidth: 2,
     borderColor: '#f48794', backgroundColor: '#F2F58C', color: '#93f4a5', fontSize: 34,
     fontFamily: 'Baloo2_700Bold', textShadowColor: '#08311a', textShadowOffset: { width: 2, height: 1 },
     textShadowRadius: 3,
   },
-  probno: { marginTop: 8, color: '#472c50', fontFamily: 'Baloo2_400Regular', fontSize: 14 },
+  probno: { lineHeight: 20, marginTop: 8, color: '#472c50', fontFamily: 'Baloo2_400Regular', fontSize: 14 },
   razmak: { marginTop: 60 },
   slika: { width: 180, height: 180, marginTop: 24, borderRadius: 20, backgroundColor: '#F2F58C' },
-  bodovi: { marginTop: 16, color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 22 },
+  bodovi: { lineHeight: 32, marginTop: 16, color: '#472c50', fontFamily: 'Baloo2_700Bold', fontSize: 22 },
   polja: { marginTop: 20, alignItems: 'center', gap: 14 },
   redPolja: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
   polje: {

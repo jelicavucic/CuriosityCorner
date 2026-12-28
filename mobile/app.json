@@ -24,17 +24,7 @@
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
-      [
-        "expo-router",
-        {
-          "redirects": [
-            {
-              "source": "/categories",
-              "destination": "/katalog-kategorija"
-            }
-          ]
-        }
-      ],
+      "expo-router",
       [
         "expo-splash-screen",
         {

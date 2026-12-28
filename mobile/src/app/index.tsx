@@ -1,11 +1,14 @@
+import { Text } from '@/tekst';
+import { IzborPisma, usePismo } from '@/pismo';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { mobilniApi } from '../mobilni-api';
 
 let provjerenaPocetnaSesija = false;
 
 export default function HomeScreen() {
+  const { t } = usePismo();
   const router = useRouter();
   const [provjeravaSesiju, setProvjeravaSesiju] = useState(!provjerenaPocetnaSesija);
 
@@ -40,11 +43,12 @@ export default function HomeScreen() {
   }, [router]));
 
   if (provjeravaSesiju) {
-    return <View style={styles.container}><ActivityIndicator accessibilityLabel="Provjera prijave" /></View>;
+    return <View style={styles.container}><ActivityIndicator accessibilityLabel={t('Provjera prijave')} /></View>;
   }
 
   return (
     <View style={styles.container}>
+      <IzborPisma top={48} />
 
         <Image
           source={require('../../assets/images/logo.png')}
@@ -55,13 +59,13 @@ export default function HomeScreen() {
 
       <View style={styles.buttonsStyle}>
         <TouchableOpacity style={styles.loginButton} onPress={() => router.push('/login')}>
-          <Text style={styles.loginButtonText}>Uloguj se</Text>
+          <Text style={styles.loginButtonText}>{t('Uloguj se')}</Text>
         </TouchableOpacity>
 
-        <Text style={styles.noAccountText}>Nemaš kreiran nalog?</Text>
+        <Text style={styles.noAccountText}>{t('Nemaš kreiran nalog?')}</Text>
 
         <TouchableOpacity style={styles.signupButton} onPress={() => router.push('/signUpFirst')}>
-          <Text style={styles.signupButtonText}>Registruj se</Text>
+          <Text style={styles.signupButtonText}>{t('Registruj se')}</Text>
         </TouchableOpacity>
 
         <Image 
@@ -82,7 +86,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  title: {
+  title: { lineHeight: 42,
     fontFamily: 'Baloo2_700Bold',
     fontSize: 42,
     color: '#C2EFEC',
@@ -105,7 +109,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
   },
-  loginButtonText: {
+  loginButtonText: { lineHeight: 28,
     fontFamily: 'Baloo2_700Bold',
     fontSize: 20,
     color: '#ffffff',
@@ -114,7 +118,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 2,
   },
-  noAccountText: {
+  noAccountText: { lineHeight: 20,
     fontFamily: 'Baloo2_400Regular',
     color: '#F27C8D',
     marginBottom:1,
@@ -129,7 +133,7 @@ const styles = StyleSheet.create({
     borderRadius: 40,
     alignItems: 'center',
   },
-  signupButtonText: {
+  signupButtonText: { lineHeight: 28,
     fontFamily: 'Baloo2_700Bold',
     fontSize: 20,
     color: '#F27C8D',
