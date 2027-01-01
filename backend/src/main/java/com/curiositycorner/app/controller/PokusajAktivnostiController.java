@@ -21,6 +21,11 @@ public class PokusajAktivnostiController {
         return aktivnosti.dohvati(id);
     }
 
+    @PostMapping("/preskoci")
+    public PokusajAktivnostiResponse preskoci(@PathVariable long id) {
+        return aktivnosti.preskoci(id);
+    }
+
     @GetMapping("/pitanje")
     public PitanjeZaIgranjeResponse pitanje(@PathVariable long id) {
         return pitanja.dohvati(id);

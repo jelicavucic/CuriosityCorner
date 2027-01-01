@@ -250,6 +250,7 @@ Ova privremena provjera ne bilježi pokušaje ni bodove.
 | GET | `/api/igraci/{id}/napredak` |
 | GET | `/api/igraci/{id}/pokusaji-igre` |
 | GET | `/api/pokusaji-aktivnosti/{id}` |
+| POST | `/api/pokusaji-aktivnosti/{id}/preskoci` |
 | GET | `/api/pokusaji-aktivnosti/{id}/pitanje` |
 | POST | `/api/pokusaji-aktivnosti/{id}/odgovori` |
 | POST | `/api/pokusaji-igre` |

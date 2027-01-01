@@ -31,6 +31,8 @@ export const pokusajiApi = {
     zahtjev<OdabranaAktivnost[]>(`/api/pokusaji-igre/${id}/odabrane-aktivnosti`, 'GET'),
   zapocniAktivnost: (id: number, idAktivnosti: number) =>
     zahtjev<{ id: number }>(`/api/pokusaji-igre/${id}/pokusaji-aktivnosti`, 'POST', { idAktivnosti }),
+  preskociAktivnost: (idPokusajaAktivnosti: number) =>
+    zahtjev(`/api/pokusaji-aktivnosti/${idPokusajaAktivnosti}/preskoci`, 'POST'),
   zavrsi: (id: number) => zahtjev<PokusajNivoa>(`/api/pokusaji-igre/${id}/zavrsetak`, 'POST'),
   prekini: (id: number) => zahtjev<PokusajNivoa>(`/api/pokusaji-igre/${id}/prekid`, 'POST'),
 };

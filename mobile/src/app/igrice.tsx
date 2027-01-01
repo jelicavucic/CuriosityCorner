@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   back: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5B3', alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 36, lineHeight: 40, color: '#317e72' },
-  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#F2F58C', borderColor: '#EBAE75', borderWidth: 2, borderRadius: 32, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#285F56', marginRight: 58 },
+  title: { flex: 1, textAlign: 'center', overflow: 'hidden', backgroundColor: '#F2F58C', borderColor: '#EBAE75', borderWidth: 2, borderRadius: 32, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#285F56', marginRight: 58, textShadowColor: 'rgba(128,87,90,0.28)', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   content: { paddingBottom: 48 },
   subtitle: { textAlign: 'center', marginVertical: 18, fontFamily: 'Baloo2_700Bold', fontSize: 19, color: '#285F56' },

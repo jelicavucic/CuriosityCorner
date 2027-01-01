@@ -44,8 +44,6 @@ export default function OsmosmjerkaScreen() {
   const [idPokusaja, setIdPokusaja] = useState(noviPokusajId);
   const [statusUpisa, setStatusUpisa] = useState('');
   const [serverskiBodovi, setServerskiBodovi] = useState(0);
-  const [potvrdaZavrsetka, setPotvrdaZavrsetka] = useState(false);
-  const idZavrsetka = useRef(noviUUID());
   const zahtjevRef = useRef<{ putanja: string; id: string } | null>(null);
   const [uspjeh, setUspjeh] = useState('');
   const animacijaUspjeha = useRef(new Animated.Value(0)).current;
@@ -63,25 +61,6 @@ export default function OsmosmjerkaScreen() {
   const krajRef = useRef<Polje | null>(null);
   const mrezaRef = useRef<ComponentRef<typeof View>>(null);
   const okvir = useRef({ x: 0, y: 0, sirina: 0 });
-
-  const zavrsiSPostojecimBodovima = async () => {
-    if (!ispravanPokusaj || !idPokusajaAktivnosti || provjeravaRef.current || zavrseno) return;
-    provjeravaRef.current = true;
-    setProvjerava(true);
-    setPoruka('');
-    try {
-      const odgovor = await mobilniApi(`/api/pokusaji-aktivnosti/${idPokusajaAktivnosti}/osmosmjerka/zavrsetak`, {
-        method: 'POST', body: JSON.stringify({ idZahtjeva: idZavrsetka.current }),
-      });
-      await provjeriOdgovor(odgovor, 'Nije moguće završiti osmosmjerku.');
-      if (router.canGoBack()) router.back();
-    } catch (e) {
-      setPoruka(e instanceof Error ? e.message : 'Nije moguće završiti osmosmjerku.');
-    } finally {
-      provjeravaRef.current = false;
-      setProvjerava(false);
-    }
-  };
 
   useEffect(() => {
     if (serverski) { setProfilUcitavanje(false); return; }
@@ -374,16 +353,6 @@ export default function OsmosmjerkaScreen() {
           {podaci && podaci.rijeci.length > 0 && pronadjene.length === podaci.rijeci.length ? <Text style={styles.wordsTitle}>Bravo! Pronađene su sve riječi!</Text> : null}
           {!serverski ? <Pressable accessibilityRole="button" disabled={!profil || provjerava || statusUpisa.startsWith('Čuvamo')} onPress={() => void kreniIspocetka()} style={styles.retry}><Text style={styles.message}>Kreni ispočetka</Text></Pressable> : null}
         </ScrollView>}
-      {serverski && !ucitavanje && !greska && !zavrseno ? <View style={[styles.finishArea, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-        {!potvrdaZavrsetka ? <Pressable accessibilityRole="button" disabled={provjerava} onPress={() => { setPoruka(''); setPotvrdaZavrsetka(true); }} style={[styles.finishButton, provjerava && styles.disabled]}><Text style={styles.finishText}>Završi osmosmjerku</Text></Pressable> : <>
-          <Text style={styles.finishHint}>Sačuvat će se pronađene riječi i dosadašnji bodovi. Nastaviti?</Text>
-          <View style={styles.finishActions}>
-            <Pressable accessibilityRole="button" disabled={provjerava} onPress={() => void zavrsiSPostojecimBodovima()} style={[styles.finishButton, provjerava && styles.disabled]}><Text style={styles.finishText}>Da, završi</Text></Pressable>
-            <Pressable accessibilityRole="button" disabled={provjerava} onPress={() => setPotvrdaZavrsetka(false)} style={styles.finishSecondary}><Text style={styles.finishText}>Nastavi tražiti</Text></Pressable>
-          </View>
-          {poruka ? <Text style={styles.finishError} accessibilityRole="alert">{poruka}</Text> : null}
-        </>}
-      </View> : null}
       {uspjeh ? <View pointerEvents="none" style={styles.celebrationOverlay}><Konfete key={uspjeh} /><Animated.View style={[stilPoruke.kartica, { transform: [{ scale: animacijaUspjeha }] }]}><Text style={stilPoruke.tekst}>{uspjeh}</Text></Animated.View></View> : null}
     </View></PozadinaIgre>
   );
@@ -395,7 +364,7 @@ const styles = StyleSheet.create({
   back: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF5B3', alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 36, lineHeight: 40, color: '#317e72' },
   title: { position: 'absolute', left: 64, right: 64, textAlign: 'center', overflow: 'hidden', backgroundColor: '#F2F58C', borderWidth: 2, borderColor: '#EBAE75', borderRadius: 32, padding: 8, fontFamily: 'Baloo2_700Bold', fontSize: 26, color: '#285F56' },
-  clock: { width: 56, minHeight: 48, paddingHorizontal: 2, paddingVertical: 3, borderRadius: 17, backgroundColor: '#FFF3AE', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  clock: { width: 56, minHeight: 48, paddingHorizontal: 2, paddingVertical: 3, borderRadius: 17, backgroundColor: '#F2F58C', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   clockIcon: { fontSize: 16, lineHeight: 18, color: '#80575A' },
   clockText: { marginTop: 2, fontFamily: 'Baloo2_700Bold', fontSize: 14, lineHeight: 16, color: '#80575A' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
@@ -416,14 +385,7 @@ const styles = StyleSheet.create({
   wordText: { fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#285F56', textAlign: 'center' },
   wordTextFound: { color: '#25665B' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 10 },
-  points: { overflow: 'hidden', fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#285F56', textAlign: 'center', paddingHorizontal: 12, paddingVertical: 5, backgroundColor: '#F5FCF7', borderRadius: 18 },
-  finishArea: { width: '100%', maxWidth: 440, alignSelf: 'center', alignItems: 'center', paddingTop: 6, gap: 6 },
-  finishButton: { backgroundColor: '#F2F58C', borderColor: '#EBAE75', borderWidth: 2, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 8 },
-  finishSecondary: { backgroundColor: '#F5FCF7', borderColor: '#8FC3AC', borderWidth: 2, borderRadius: 24, paddingHorizontal: 14, paddingVertical: 8 },
-  finishActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-  finishText: { fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#285F56', textAlign: 'center' },
-  finishHint: { fontFamily: 'Baloo2_400Regular', fontSize: 14, color: '#285F56', textAlign: 'center' },
-  finishError: { fontFamily: 'Baloo2_700Bold', fontSize: 13, color: '#A94040', textAlign: 'center' },
+  points: { overflow: 'hidden', fontFamily: 'Baloo2_700Bold', fontSize: 15, color: '#285F56', textAlign: 'center', paddingHorizontal: 12, paddingVertical: 5, backgroundColor: '#E5F5E7', borderColor: '#8FCB9D', borderWidth: 1, borderRadius: 18 },
   disabled: { opacity: 0.5 },
   retry: { backgroundColor: '#FFF3AE', borderRadius: 20, paddingHorizontal: 20, paddingVertical: 10, marginTop: 18 },
   celebrationOverlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, zIndex: 30, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },

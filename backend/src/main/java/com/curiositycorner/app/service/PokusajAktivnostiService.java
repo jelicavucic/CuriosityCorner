@@ -64,6 +64,20 @@ public class PokusajAktivnostiService {
         return odgovor(igra, pokusaj);
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PokusajAktivnostiResponse preskoci(long id) {
+        var igra = igre.zakljucajZaAktivnost(id).orElseThrow(PokusajIgreService::nijePronadjen);
+        pristup.provjeri(igra.getIdIgraca());
+        provjeriOtvoren(igra);
+        var pokusaj = pokusaji.findById(id).orElseThrow(PokusajIgreService::nijePronadjen);
+        if (pokusaj.getVrijemeZavrsetka() == null) {
+            pokusaj.upisiRezultat(pokusaj.getOsvojeniBodovi(), false, sada());
+            igra.evidentirajBodove(PokusajIgreService.bodovi(igra,
+                    pokusaji.findByIdPokusajaIgreOrderByIdAsc(igra.getId())));
+        }
+        return odgovor(igra, pokusaj);
+    }
+
     public record ProvjerenRezultat(boolean tacno, long bodovi, boolean zavrsena) { }
 
     public record KontekstPoteza(long idPokusajaAktivnosti, long idAktivnosti, int maksimalniBodovi,
